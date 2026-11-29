@@ -721,25 +721,25 @@ export default function AttachmentsArchive({
             <table className="w-full text-right text-xs">
               <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200 text-[11px]">
                 <tr>
-                  <th className="py-2.5 px-3 text-center w-10">م</th>
-                  <th className="py-2.5 px-3">رقم العضوية</th>
-                  <th className="py-2.5 px-3">الاسم</th>
-                  <th className="py-2.5 px-3">النادي</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">رقم اللجنة (السنة)</th>
+                  <th className="py-2.5 px-3 text-center w-[1%] whitespace-nowrap">م</th>
+                  <th className="py-2.5 px-3 w-[1%] whitespace-nowrap">رقم العضوية</th>
+                  <th className="py-2.5 px-3 w-[1%] whitespace-nowrap">الاسم</th>
+                  <th className="py-2.5 px-3 w-[1%] whitespace-nowrap">النادي</th>
+                  <th className="py-2.5 px-3 w-[1%] whitespace-nowrap">رقم اللجنة</th>
                   <th className="py-2.5 px-3">نوع المستند</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
                 {groupedRequestRows.map((row, idx) => (
                   <tr key={row.requestId ?? idx} className="hover:bg-slate-50/60 transition-colors align-top">
-                    <td className="py-3 px-3 text-center text-slate-400 font-mono">{idx + 1}</td>
+                    <td className="py-3 px-3 text-center text-slate-400 font-mono whitespace-nowrap">{idx + 1}</td>
                     <td className="py-3 px-3 font-mono font-bold text-slate-900 whitespace-nowrap">
                       {row.membershipNumber || '—'}
                     </td>
-                    <td className="py-3 px-3 font-bold text-slate-800">
+                    <td className="py-3 px-3 font-bold text-slate-800 whitespace-nowrap">
                       {row.memberName || '—'}
                     </td>
-                    <td className="py-3 px-3 text-slate-700 font-semibold">
+                    <td className="py-3 px-3 text-slate-700 font-semibold whitespace-nowrap">
                       {row.club || '—'}
                     </td>
                     <td className="py-3 px-3 text-slate-600 font-semibold whitespace-nowrap">

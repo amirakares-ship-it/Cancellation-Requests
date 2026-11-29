@@ -106,6 +106,7 @@ export interface CancellationRequest {
   requestYear: number; // Calculated from requestDate
   refundYear?: number; // Year of Status Date when Status = Cancelled/Deletion
   type2: 'Less 3 months' | 'Over 3 months'; // Days <= 90 vs Days > 90
+  shortTermOverride?: boolean; // استثناء: معاملة الطلب كمدة قصيرة (أقل من شهر / 3 شهور) مهما كانت الأيام
   
   // Workflow flags
   receiptReceived: boolean;

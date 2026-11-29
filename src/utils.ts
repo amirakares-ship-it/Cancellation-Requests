@@ -404,6 +404,8 @@ export interface CalculationInput {
   exceptions?: string;
   exceptionType?: string;
   clubNote?: string;
+  /** Admin exception: treat the request as a short subscription (under 1 month / 3 months) whatever the real days are. */
+  shortTermOverride?: boolean;
   adminFeesOverride?: number;
   usageFeeOverride?: number;
   visaFeeOverride?: number;
@@ -852,7 +854,21 @@ export function calculateAllFields(input: CalculationInput, formulasConfig: Form
   const subscriptionValue = sumComponents > 0 ? sumComponents : rawSubVal;
 
   const days = calculateDays(input.subscriptionDate, input.requestDate);
-  const { type, type2 } = determineType(days, input.subscriptionDate, formulasConfig);
+  let { type, type2 } = determineType(days, input.subscriptionDate, formulasConfig);
+  const shortTermOverride = !!(input as any).shortTermOverride;
+  if (shortTermOverride) {
+    // Exception: classify as the short category that applies to the subscription date
+    // (under 1 month after the cutoff date, under 3 months before it). Real days stay untouched.
+    const cutoffD = parseAnyDate(formulasConfig.cutoffDate) || new Date('2026-07-01');
+    const subD = parseAnyDate(input.subscriptionDate) || new Date();
+    if (subD.getTime() >= cutoffD.getTime()) {
+      type = formulasConfig.newDaysLabel || 'اقل من شهر';
+      type2 = 'Less 1 month';
+    } else {
+      type = formulasConfig.oldDaysLabel || 'اقل من 3 شهور';
+      type2 = 'Less 3 months';
+    }
+  }
 
   // Administrative Fees
   const isCompany = isCompanyPaymentMethod(input.paymentMethod);
@@ -939,7 +955,7 @@ export function calculateAllFields(input: CalculationInput, formulasConfig: Form
   const exemptDocs = formulasConfig.usageFeeExemptDocuments || ["جهة سيادية"];
   const allowExceptionNotesExempt = formulasConfig.usageFeeExemptExceptions !== false;
 
-  const isTypeExempt = exemptTypes.includes(type) || (exemptTypes.includes("International") && input.membershipType === "International");
+  const isTypeExempt = shortTermOverride || exemptTypes.includes(type) || (exemptTypes.includes("International") && input.membershipType === "International");
   const isClubExempt = exemptClubs.some(c => {
     if (!c) return false;
     const cLower = c.toLowerCase().trim();
@@ -1504,8 +1520,17 @@ export function isReservedMembershipCode(val: string): boolean {
   return '00400'.startsWith(digitsOnly) || digitsOnly.startsWith('00400');
 }
 
+/** Placeholder written instead of a membership number (admin only, Sales Office club). */
+export const NO_MEMBERSHIP_NUMBER = 'بدون رقم';
+export const isNoMembershipNumber = (v: any): boolean => String(v ?? '').trim() === NO_MEMBERSHIP_NUMBER;
+/** True when the club / branch is the Sales Office. */
+export const isSalesOfficeClub = (club: any): boolean =>
+  /sales\s*[-_]?\s*office|سيلز\s*[اأإ]?وفيس|مكتب\s*(ال)?مبيعات/i.test(String(club ?? ''));
+
 export function isSameMembershipNumber(mem1: any, mem2: any): boolean {
   if (!mem1 || !mem2) return false;
+  // Several requests can legitimately have "no number": never treat them as duplicates of each other.
+  if (isNoMembershipNumber(mem1) || isNoMembershipNumber(mem2)) return false;
   const s1 = String(mem1).trim().toLowerCase();
   const s2 = String(mem2).trim().toLowerCase();
   if (s1 === s2) return true;
