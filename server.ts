@@ -4177,8 +4177,9 @@ app.post("/api/defaults/import", requireAuth, async (req, res) => {
 
     // Duplicate rule: the same membership number may repeat only when the earlier record
     // is Retained or has the Reactive checkbox ticked. Otherwise the duplicate is not uploaded.
-    // A row with the Reactive box ticked is the reactivation itself, so it is never treated as a blocked duplicate.
-    const incomingReactive = isTruthyFlag(pickDefaultField(raw, "reactive"));
+    // Only an incoming Cancelled / Cheque Pending row can be a blocked duplicate.
+    // Retained and Reactive rows (or any row with the Reactive box ticked) can always repeat a membership number.
+    const incomingReactive = isTruthyFlag(pickDefaultField(raw, "reactive")) || status === "Retained" || status === "Reactive";
     const existingSame = (db.defaultedMembers || []).filter((r: any) => isSameMembershipNumber(r.membershipNumber, membershipNumber));
     const batchSame = inBatch.filter((r: any) => isSameMembershipNumber(r.membershipNumber, membershipNumber));
     const blockingNow = incomingReactive ? [] : activeBlockingOf([...existingSame, ...batchSame]);
