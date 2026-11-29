@@ -264,7 +264,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
     }
     const timer = setTimeout(async () => {
       try {
-        const token = localStorage.getItem('token') || '';
+        const token = localStorage.getItem('wd_token') || localStorage.getItem('token') || '';
         const res = await fetch(`/api/defaults/check?number=${encodeURIComponent(trimmed)}`, { headers: { Authorization: `Bearer ${token}` } });
         if (res.ok) {
           const data = await res.json();
