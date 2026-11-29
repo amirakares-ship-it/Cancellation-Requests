@@ -21,6 +21,8 @@ export interface DefaultRecord {
   requestDate: string;
   subscriptionDate: string;
   durationDays: number | null;
+  /** Cancelled / Cheque Pending record that a later reactivated record of the same member already cleared */
+  clearedByLater?: boolean;
 }
 
 /** Status cell: "Cheque Pending" is shown as a sent-to-finance message with the cheque stage under it. */
@@ -412,12 +414,15 @@ export default function DefaultedMembers({ user, authToken }: Props) {
                             {r.reactive && <Check className="w-4 h-4 stroke-[3]" />}
                           </span>
                           {r.reactive && <span className="text-[10px] font-bold text-emerald-700 leading-tight">تم اعادة التفعيل من الشركة</span>}
+                          {!r.reactive && r.clearedByLater && <span className="text-[10px] font-bold text-slate-400 leading-tight">تم اعادة التفعيل بسجل لاحق</span>}
                         </button>
                       ) : r.reactive ? (
                         <div className="flex flex-col items-center gap-1">
                           <span className="w-6 h-6 rounded-md bg-emerald-500 text-white flex items-center justify-center"><Check className="w-4 h-4 stroke-[3]" /></span>
                           <span className="text-[10px] font-bold text-emerald-700 leading-tight">تم اعادة التفعيل من الشركة</span>
                         </div>
+                      ) : r.clearedByLater ? (
+                        <span className="text-[10px] font-bold text-slate-400 leading-tight">تم اعادة التفعيل بسجل لاحق</span>
                       ) : <span className="text-slate-300">—</span>}
                     </td>
                     <td className="px-3 py-2.5 font-mono whitespace-nowrap">{r.requestDate ? formatDateCustom(r.requestDate) : '—'}</td>

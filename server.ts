@@ -4086,11 +4086,27 @@ const isoDay = (d: Date | null): string => {
 const isBlockingDefault = (rec: any): boolean =>
   (rec.status === "Cancelled" || rec.status === "Cheque Pending") && !rec.reactive;
 
+// Records of one member are kept in upload order. A later record with the Reactive box ticked
+// (the member was reactivated afterwards) clears the earlier Cancelled / Cheque Pending records.
+// "Later" = the later status date when both have one, otherwise the later position in the list.
+const defaultDateKey = (r: any): string => r.statusDate || r.requestDate || "";
+const isAfterDefault = (a: any, ai: number, b: any, bi: number): boolean => {
+  const da = defaultDateKey(a);
+  const dbb = defaultDateKey(b);
+  if (da && dbb && da !== dbb) return da > dbb;
+  return ai > bi;
+};
+const isClearedByLater = (list: any[], i: number): boolean =>
+  list.some((other, j) => j !== i && other.reactive && isAfterDefault(other, j, list[i], i));
+const activeBlockingOf = (list: any[]): any[] =>
+  list.filter((rec, i) => isBlockingDefault(rec) && !isClearedByLater(list, i));
+
+const defaultMemberKey = (n: any): string => normalizeMembershipNumber(n) || String(n ?? "").trim().toLowerCase();
+
 const findBlockingDefaults = (membershipNumber: any): any[] => {
   if (!membershipNumber || isNoMembershipNumber(membershipNumber)) return [];
-  return (db.defaultedMembers || []).filter(
-    (rec: any) => isBlockingDefault(rec) && isSameMembershipNumber(rec.membershipNumber, membershipNumber)
-  );
+  const list = (db.defaultedMembers || []).filter((rec: any) => isSameMembershipNumber(rec.membershipNumber, membershipNumber));
+  return activeBlockingOf(list);
 };
 
 const defaultDurationDays = (sub: string, req: string): number | null => {
@@ -4100,8 +4116,28 @@ const defaultDurationDays = (sub: string, req: string): number | null => {
   return Math.max(0, Math.round((b.getTime() - a.getTime()) / 86400000));
 };
 
+// Adds `clearedByLater` to Cancelled / Cheque Pending records that a later reactivated record of the same member cleared
+const defaultsWithFlags = (): any[] => {
+  const all: any[] = db.defaultedMembers || [];
+  const groups = new Map<string, number[]>();
+  all.forEach((r, i) => {
+    const k = defaultMemberKey(r.membershipNumber);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k)!.push(i);
+  });
+  const flagged = new Set<number>();
+  groups.forEach((idxs) => {
+    if (idxs.length < 2) return;
+    const list = idxs.map((i) => all[i]);
+    list.forEach((rec, li) => {
+      if (isBlockingDefault(rec) && isClearedByLater(list, li)) flagged.add(idxs[li]);
+    });
+  });
+  return all.map((r, i) => (flagged.has(i) ? { ...r, clearedByLater: true } : r));
+};
+
 app.get("/api/defaults", requireAuth, (_req, res) => {
-  res.json({ defaults: db.defaultedMembers || [] });
+  res.json({ defaults: defaultsWithFlags() });
 });
 
 app.get("/api/defaults/check", requireAuth, (req, res) => {
@@ -4141,12 +4177,13 @@ app.post("/api/defaults/import", requireAuth, async (req, res) => {
 
     // Duplicate rule: the same membership number may repeat only when the earlier record
     // is Retained or has the Reactive checkbox ticked. Otherwise the duplicate is not uploaded.
-    const conflictExisting = (db.defaultedMembers || []).find(
-      (r: any) => isBlockingDefault(r) && isSameMembershipNumber(r.membershipNumber, membershipNumber)
-    );
-    const conflictInSheet = inBatch.find(
-      (r: any) => isBlockingDefault(r) && isSameMembershipNumber(r.membershipNumber, membershipNumber)
-    );
+    // A row with the Reactive box ticked is the reactivation itself, so it is never treated as a blocked duplicate.
+    const incomingReactive = isTruthyFlag(pickDefaultField(raw, "reactive"));
+    const existingSame = (db.defaultedMembers || []).filter((r: any) => isSameMembershipNumber(r.membershipNumber, membershipNumber));
+    const batchSame = inBatch.filter((r: any) => isSameMembershipNumber(r.membershipNumber, membershipNumber));
+    const blockingNow = incomingReactive ? [] : activeBlockingOf([...existingSame, ...batchSame]);
+    const conflictExisting = blockingNow.find((r: any) => r.__row === undefined);
+    const conflictInSheet = blockingNow.find((r: any) => r.__row !== undefined);
     if (conflictExisting || conflictInSheet) {
       const c = conflictExisting || conflictInSheet;
       const where = conflictExisting ? "موجود بالفعل في صفحة التعثر" : `مكرر داخل نفس الشيت (قبل الصف ${c.__row})`;
@@ -4194,7 +4231,7 @@ app.post("/api/defaults/import", requireAuth, async (req, res) => {
     "رفع شيت التعثر",
     `تم رفع ${accepted.length} سجل تعثر${skipped.length ? `، وتم استبعاد ${skipped.length} صف (تكرار / بيانات ناقصة)` : ""}`
   );
-  res.json({ success: true, importedCount: accepted.length, skippedCount: skipped.length, skipped, defaults: db.defaultedMembers });
+  res.json({ success: true, importedCount: accepted.length, skippedCount: skipped.length, skipped, defaults: defaultsWithFlags() });
 });
 
 // Edit one default record (admin)
@@ -4244,7 +4281,7 @@ app.put("/api/defaults/:id", requireAuth, async (req, res) => {
 
   await saveDb();
   logAudit(user.username, user.name, user.role, "تعديل سجل تعثر", `تم تعديل سجل التعثر لرقم العضوية ${rec.membershipNumber}`);
-  res.json({ success: true, defaults: db.defaultedMembers });
+  res.json({ success: true, defaults: defaultsWithFlags() });
 });
 
 // Delete one or many default records (admin)
@@ -4258,7 +4295,7 @@ app.post("/api/defaults/delete", requireAuth, async (req, res) => {
   const removed = before - db.defaultedMembers.length;
   await saveDb();
   logAudit(user.username, user.name, user.role, "حذف سجلات تعثر", `تم حذف ${removed} سجل من صفحة التعثر`);
-  res.json({ success: true, removed, defaults: db.defaultedMembers });
+  res.json({ success: true, removed, defaults: defaultsWithFlags() });
 });
 
 app.patch("/api/defaults/reactive", requireAuth, async (req, res) => {
@@ -4278,7 +4315,7 @@ app.patch("/api/defaults/reactive", requireAuth, async (req, res) => {
   });
   await saveDb();
   logAudit(user.username, user.name, user.role, flag ? "تفعيل إعادة التفعيل (تعثر)" : "إلغاء إعادة التفعيل (تعثر)", `تم تعديل ${changed} سجل في صفحة التعثر`);
-  res.json({ success: true, changed, defaults: db.defaultedMembers });
+  res.json({ success: true, changed, defaults: defaultsWithFlags() });
 });
 
 app.post("/api/requests/import-company-debts", requireAuth, async (req, res) => {
