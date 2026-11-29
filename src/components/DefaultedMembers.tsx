@@ -118,7 +118,17 @@ export default function DefaultedMembers({ user, authToken }: Props) {
   const clearFilters = () => { setFMembership(''); setFNationalId(''); setFClient(''); setFStatus(''); setFReactive(''); };
 
   // ---------- Excel template / upload ----------
-  const TEMPLATE_HEADERS = ['م', 'اسم الشركة', 'القرض بإسم', 'رقم العضوية', 'رقم العميل', 'الرقم القومى', 'مبلغ التعثر', 'الحالة', 'تاريخ الحالة', 'اعادة تفعيل', 'تاريخ الطلب', 'تاريخ الاشتراك'];
+  // Column names of the real sheet. Any other column in the uploaded file is ignored.
+  const TEMPLATE_HEADERS = ['No', 'Company', 'Client name', 'Membership_ID', 'Customer ID', 'National ID', 'Amount', 'Status', 'Cancellation Date', 'Reactive', 'Request Date', 'Acceptance Date'];
+
+  // Normalized names we recognise (English sheet names + the Arabic page names), used to find the header row
+  const normHeader = (h: any) =>
+    String(h ?? '').toLowerCase().replace(/[\u064B-\u065F\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^a-z0-9\u0621-\u064A]/g, '');
+  const KNOWN_HEADERS = new Set([
+    'company', 'clientname', 'membershipid', 'customerid', 'nationalid', 'amount', 'status', 'cancellationdate', 'reactive', 'requestdate', 'acceptancedate',
+    'اسمالشركه', 'القرضباسم', 'رقمالعضويه', 'رقمالعميل', 'الرقمالقومي', 'مبلغالتعثر', 'الحاله', 'تاريخالحاله', 'اعادهتفعيل', 'تاريخالطلب', 'تاريخالاشتراك',
+  ]);
+  const headerScore = (row: any[]) => row.filter((c) => KNOWN_HEADERS.has(normHeader(c))).length;
 
   const downloadTemplate = () => {
     const ws = XLSX.utils.aoa_to_sheet([
@@ -148,7 +158,19 @@ export default function DefaultedMembers({ user, authToken }: Props) {
       const buf = await file.arrayBuffer();
       const wb = XLSX.read(new Uint8Array(buf), { type: 'array' });
       const ws = wb.Sheets[wb.SheetNames[0]];
-      const json = XLSX.utils.sheet_to_json<any>(ws, { defval: '' });
+      // Find the header row (first row that has the most recognised column names), skip repeated header rows under it,
+      // and keep only the recognised columns' values by name; every other column in the file is simply not used.
+      const matrix = XLSX.utils.sheet_to_json<any[]>(ws, { header: 1, defval: '' });
+      let h = 0, best = -1;
+      matrix.slice(0, 10).forEach((r, i) => { const sc = headerScore(r); if (sc > best) { best = sc; h = i; } });
+      let start = h + 1;
+      while (start < matrix.length && headerScore(matrix[start]) >= 3) start++;
+      const headerRow = (matrix[h] || []).map((c) => String(c ?? '').trim());
+      const json = matrix.slice(start).map((r, i) => {
+        const obj: any = { __excelRow: start + i + 1 };
+        headerRow.forEach((name, ci) => { if (name && !(name in obj)) obj[name] = r[ci] ?? ''; });
+        return obj;
+      }).filter((o) => Object.entries(o).some(([k, v]) => k !== '__excelRow' && String(v).trim() !== ''));
       if (!json.length) {
         setError('ملف الإكسل لا يحتوي على بيانات');
         return;

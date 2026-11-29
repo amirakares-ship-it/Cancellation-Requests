@@ -4032,16 +4032,16 @@ const normHeader = (h: any): string =>
 
 const DEFAULT_HEADER_ALIASES: Record<string, string[]> = {
   companyName: ["اسمالشركه", "الشركه", "companyname", "company"],
-  loanUnderName: ["القرضباسم", "القرضبسم", "قرضباسم", "loanundername", "loanname"],
-  membershipNumber: ["رقمالعضويه", "العضويه", "membershipnumber", "membershipno", "membership"],
-  clientNumber: ["رقمالعميل", "كودالعميل", "clientnumber", "clientno", "customernumber"],
+  loanUnderName: ["القرضباسم", "القرضبسم", "قرضباسم", "loanundername", "loanname", "clientname"],
+  membershipNumber: ["رقمالعضويه", "العضويه", "membershipnumber", "membershipno", "membership", "membershipid"],
+  clientNumber: ["رقمالعميل", "كودالعميل", "clientnumber", "clientno", "customernumber", "customerid", "clientid"],
   nationalId: ["الرقمالقومي", "رقمقومي", "الرقمالقوميللعميل", "nationalid", "nid"],
   defaultAmount: ["مبلغالتعثر", "التعثر", "defaultamount", "amount"],
   status: ["الحاله", "حالهالتعثر", "status"],
-  statusDate: ["تاريخالحاله", "statusdate"],
+  statusDate: ["تاريخالحاله", "statusdate", "cancellationdate"],
   reactive: ["اعادهتفعيل", "اعادهالتفعيل", "reactive", "reactivate", "reactivated"],
   requestDate: ["تاريخالطلب", "requestdate"],
-  subscriptionDate: ["تاريخالاشتراك", "subscriptiondate"],
+  subscriptionDate: ["تاريخالاشتراك", "subscriptiondate", "acceptancedate"],
 };
 
 const pickDefaultField = (raw: any, field: string): any => {
@@ -4071,7 +4071,15 @@ function isTruthyFlag(v: any): boolean {
   return !["false", "0", "no", "n", "لا", "غير", "-", "—", "x?"].includes(t);
 }
 
-const isoDay = (d: Date | null): string => (d && !isNaN(d.getTime()) ? d.toISOString().split("T")[0] : "");
+const isoDay = (d: Date | null): string => {
+  if (!d || isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  // Excel serial dates arrive as UTC midnight; text dates are built at local midnight -> use the matching parts
+  const utcMidnight = d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0;
+  return utcMidnight
+    ? `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`
+    : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
 
 // A default record blocks a new request while it is Cancelled / Cheque Pending and not reactivated.
 // (Retained, or the separate Reactive checkbox ticked, never blocks. The status value "Reactive" alone does not unblock.)
@@ -4114,8 +4122,9 @@ app.post("/api/defaults/import", requireAuth, async (req, res) => {
   const skipped: { rowNumber: number; reason: string; raw: any }[] = [];
   const inBatch: any[] = [];
 
-  rows.forEach((raw: any, idx: number) => {
-    const rowNumber = idx + 2; // header is row 1 in Excel
+  rows.forEach((rawIn: any, idx: number) => {
+    const { __excelRow, ...raw } = rawIn || {};
+    const rowNumber = Number(__excelRow) || idx + 2; // real Excel row number (header is above it)
     const clean = (v: any) => (v === undefined || v === null ? "" : String(v).trim());
     let memRaw = pickDefaultField(raw, "membershipNumber");
     if (typeof memRaw === "number") memRaw = String(memRaw);
