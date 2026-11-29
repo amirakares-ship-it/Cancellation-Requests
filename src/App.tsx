@@ -33,11 +33,12 @@ import FirstManagerPDFModal from './components/FirstManagerPDFModal';
 import FirstManagerHub from './components/FirstManagerHub';
 import SendToFirstManagerModal from './components/SendToFirstManagerModal';
 import SectorManagerDashboard, { SectorView } from './components/SectorManagerDashboard';
+import DefaultedMembers from './components/DefaultedMembers';
 
 import { CustomField } from './types';
 import { translateStatus, translateRole, calculateAllFields, formatCommitteeYear, formatCommitteeWithYear, isSameClub, parseDebtWorkbook, parseSmartNumber, isInternationalRequest, formatDateCustom, getRejectionReason, setActiveFormulasConfig, getDetailedStatus } from './utils';
 
-type TabKey = 'dashboard' | 'requests' | 'first_manager_hub' | 'first_manager_decided' | 'first_manager_pending' | 'print' | 'memo' | 'emails' | 'reconcile' | 'settings' | 'receipts' | 'cancellation_status' | 'formulas' | 'dropdowns_lists' | 'committees' | 'attachments' | 'ready_checks' | 'reports' | 'sector_years' | 'sector_committee';
+type TabKey = 'dashboard' | 'requests' | 'first_manager_hub' | 'first_manager_decided' | 'first_manager_pending' | 'print' | 'memo' | 'emails' | 'reconcile' | 'settings' | 'receipts' | 'cancellation_status' | 'formulas' | 'dropdowns_lists' | 'committees' | 'attachments' | 'ready_checks' | 'reports' | 'sector_years' | 'sector_committee' | 'defaults';
 
 export default function App() {
 
@@ -1613,6 +1614,19 @@ export default function App() {
             {!isSidebarCollapsed && <span>أرشيف</span>}
           </button>
 
+          {/* 4.55 تعثر (Default) -- admin uploads, everyone else views */}
+          <button type="button" style={currentUser.role === 'sector_manager' ? { display: 'none' } : undefined} onClick={() => setActiveTab('defaults')}
+            title="تعثر (Default)"
+            className={`w-full flex items-center ${isSidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3.5'} py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              activeTab === 'defaults'
+                ? 'bg-amber-400 text-neutral-950 font-black shadow-md shadow-amber-400/10'
+                : 'text-neutral-300 hover:bg-neutral-900 hover:text-amber-400'
+            }`}
+          >
+            <ShieldAlert className={`w-4 h-4 shrink-0 ${activeTab === 'defaults' ? 'text-neutral-950' : 'text-amber-400/80'}`} />
+            {!isSidebarCollapsed && <span>تعثر (Default)</span>}
+          </button>
+
           {/* 4.6 الشيكات (شيك المقدم / الشيكات البنكية / استفسار شيكات) */}
           <button type="button" style={currentUser.role === 'sector_manager' ? { display: 'none' } : undefined} onClick={() => setActiveTab('ready_checks')}
                         title="الشيكات"
@@ -2036,6 +2050,11 @@ export default function App() {
             labelNames={labelNames}
             customFields={customFields}
           />
+        )}
+
+        {/* Tab: تعثر (Default) -- admin uploads the Excel sheet, all other users view it */}
+        {activeTab === 'defaults' && currentUser.role !== 'sector_manager' && (
+          <DefaultedMembers user={currentUser} authToken={authToken || ''} />
         )}
 
         {/* Tab: Attachments & Documents Search Archive (All Users & All Clubs) */}

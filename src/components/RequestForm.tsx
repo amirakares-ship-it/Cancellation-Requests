@@ -3,9 +3,10 @@ import {
   ArrowRight, Calculator, Check, AlertCircle, RefreshCw, Layers, Info,
   Upload, Paperclip, FileText, Image as ImageIcon, Trash2, Eye, Lock, Plus, X, ShieldCheck
 } from 'lucide-react';
-import { calculateAllFields, CalculationInput, toInputDateStr, formatDateCustom, formatCommitteeYear, formatCommitteeWithYear, isSameClub, isSameMembershipNumber, isArabicOnly, isValidExternalId, cleanLeadingZero, isBankPaymentMethod, isInternationalRequest } from '../utils';
+import { calculateAllFields, CalculationInput, toInputDateStr, formatDateCustom, formatCommitteeYear, formatCommitteeWithYear, isSameClub, isSameMembershipNumber, isArabicOnly, isValidExternalId, cleanLeadingZero, isBankPaymentMethod, isInternationalRequest, NO_MEMBERSHIP_NUMBER, isNoMembershipNumber, isSalesOfficeClub } from '../utils';
 import { CustomField, RequestAttachment } from '../types';
 import DocumentViewerModal from './DocumentViewerModal';
+import { DefaultStatusCell, DefaultRecord } from './DefaultedMembers';
 
 interface RequestFormProps {
   request?: any; // Undefined if creating
@@ -148,6 +149,8 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
   const [isException, setIsException] = useState(false);
   const [exceptions, setExceptions] = useState('');
   const [exceptionType, setExceptionType] = useState('لا يوجد');
+  // Admin exception: treat the request as a short subscription whatever the real days are
+  const [shortTermOverride, setShortTermOverride] = useState(false);
 
   // Financial inputs
   const [transferValue, setTransferValue] = useState(0);
@@ -176,6 +179,8 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
   const [errorMessage, setErrorMessage] = useState('');
 
   // Real-time server duplicate check state across all branches
+  // Defaulted member (صفحة التعثر): Cancelled / Cheque Pending without reactivation can't be accepted
+  const [defaultBlock, setDefaultBlock] = useState<DefaultRecord[]>([]);
   const [serverDuplicateInfo, setServerDuplicateInfo] = useState<{
     found: boolean;
     isAllowedReReview?: boolean;
@@ -221,7 +226,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
   // Live real-time check against backend (covers all clubs & branches)
   useEffect(() => {
     const trimmed = (membershipNumber || '').trim();
-    if (!trimmed || trimmed.length < 2) {
+    if (!trimmed || trimmed.length < 2 || isNoMembershipNumber(trimmed)) {
       setServerDuplicateInfo(null);
       return;
     }
@@ -249,6 +254,28 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
 
     return () => clearTimeout(timer);
   }, [membershipNumber, request]);
+
+  // Live check against the Default (تعثر) page
+  useEffect(() => {
+    const trimmed = (membershipNumber || '').trim();
+    if (!trimmed || trimmed.length < 2 || isNoMembershipNumber(trimmed)) {
+      setDefaultBlock([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const token = localStorage.getItem('token') || '';
+        const res = await fetch(`/api/defaults/check?number=${encodeURIComponent(trimmed)}`, { headers: { Authorization: `Bearer ${token}` } });
+        if (res.ok) {
+          const data = await res.json();
+          setDefaultBlock(data.blocked ? data.records || [] : []);
+        }
+      } catch (err) {
+        console.error('Error checking default (تعثر) from server:', err);
+      }
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [membershipNumber]);
 
   // Pre-populate if editing
   useEffect(() => {
@@ -278,6 +305,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
       setIsException(hasEx);
       setExceptions(request.exceptions || (hasEx && request.exceptionType && request.exceptionType !== 'لا يوجد' ? request.exceptionType : ''));
       setExceptionType(request.exceptionType || 'لا يوجد');
+      setShortTermOverride(!!request.shortTermOverride);
 
       setTransferValue(request.transferValue || 0);
       setCashAmount(request.cashAmount || 0);
@@ -355,6 +383,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
       exceptions,
       exceptionType,
       clubNote,
+      shortTermOverride,
       adminFeesOverride: useAdminOverride ? adminFeesOverride : undefined,
       usageFeeOverride: useUsageOverride ? usageFeeOverride : undefined,
       visaFeeOverride: useVisaOverride ? visaFeeOverride : undefined,
@@ -366,8 +395,16 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
     subscriptionDate, requestDate, membershipType, paymentMethod, club,
     transferValue, cashAmount, visaAmount, checksPaid, checksUnpaid,
     annualRenewalDue, debtABKCompanies, documents, exceptions, exceptionType, clubNote,
-    useAdminOverride, adminFeesOverride, useUsageOverride, usageFeeOverride, useVisaOverride, visaFeeOverride
+    useAdminOverride, adminFeesOverride, useUsageOverride, usageFeeOverride, useVisaOverride, visaFeeOverride, shortTermOverride
   ]);
+
+  // "بدون رقم": only the admin, and only for the Sales Office branch
+  const noNumber = isNoMembershipNumber(membershipNumber);
+  const canUseNoNumber = user?.role === 'admin' && isSalesOfficeClub(club);
+  useEffect(() => {
+    // If the branch is changed away from Sales Office, drop the "no number" placeholder
+    if (isNoMembershipNumber(membershipNumber) && !canUseNoNumber) setMembershipNumber('');
+  }, [canUseNoNumber, membershipNumber]);
 
   const getMembershipDuplicateInfo = (memNum: string) => {
     const cleanMem = (memNum || '').trim();
@@ -439,7 +476,13 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
     // cancellation too (club users never reach this branch since they can't
     // select "International" from the dropdown in the first place).
     const trimmedMem = membershipNumber.trim();
-    if (isInternational) {
+    if (isNoMembershipNumber(trimmedMem)) {
+      // "بدون رقم": admin + Sales Office only (no format / duplicate rules)
+      if (!canUseNoNumber) {
+        setErrorMessage('خيار (بدون رقم) متاح للأدمن فقط عند اختيار فرع Sales Office');
+        return;
+      }
+    } else if (isInternational) {
       if (!trimmedMem.toUpperCase().startsWith('WDI')) {
         setErrorMessage('رقم العضوية للعضويات الدولية يجب أن يبدأ بـ WDI');
         return;
@@ -453,6 +496,12 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
         setErrorMessage('رقم العضوية غير صحيح، لا يمكن أن يبدأ بـ 00400');
         return;
       }
+    }
+
+    // Defaulted member (تعثر): not accepted until it is reactivated
+    if (defaultBlock.length > 0) {
+      setErrorMessage(`رقم العضوية (${membershipNumber.trim()}) مسجل في صفحة التعثر (Default) ولم يتم إعادة تفعيله، لا يمكن قبول الطلب.`);
+      return;
     }
 
     // Duplicate Membership Number Validation
@@ -602,6 +651,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
       isException: !!isException || (exceptions.trim().length > 0) || (exceptionType !== 'لا يوجد' && exceptionType !== '' && exceptionType !== '—'),
       exceptions: exceptions.trim(),
       exceptionType: exceptionType || 'لا يوجد',
+      shortTermOverride: user?.role === 'admin' ? shortTermOverride : !!request?.shortTermOverride,
       committeeNo: committeeNo.trim() || (request?.committeeNo || ''),
       committeeYear: committeeYear.trim() || (request?.committeeYear || ''),
       currency: currency || 'جم',
@@ -755,6 +805,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                 <input
                   type="text"
                   required
+                  disabled={noNumber}
                   value={membershipNumber}
                   onChange={(e) => {
                     let val = e.target.value;
@@ -770,8 +821,56 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                     setMembershipNumber(val);
                   }}
                   placeholder={isInternational ? 'مثال: WDI-1050' : 'مثال: 10500'}
-                  className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-amber-400 font-bold"
+                  className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-amber-400 font-bold disabled:bg-amber-50 disabled:text-amber-800 disabled:cursor-not-allowed"
                 />
+
+                {canUseNoNumber && (
+                  <label className="mt-2 flex items-center gap-2 text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={noNumber}
+                      onChange={(e) => setMembershipNumber(e.target.checked ? NO_MEMBERSHIP_NUMBER : '')}
+                      className="accent-amber-500 w-3.5 h-3.5"
+                    />
+                    <span>بدون رقم عضوية (متاح للأدمن مع فرع Sales Office)</span>
+                  </label>
+                )}
+
+                {/* Default (تعثر) alert: details of the defaulted record */}
+                {defaultBlock.length > 0 && (
+                  <div className="mt-2 p-3 bg-rose-50 border-2 border-rose-300 rounded-xl text-rose-900 text-xs font-semibold space-y-2 shadow-sm">
+                    <div className="flex items-center gap-1.5 font-bold text-rose-800 text-sm">
+                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                      <span>رقم العضوية مسجل في صفحة التعثر (Default) — لا يمكن قبول الطلب</span>
+                    </div>
+                    {defaultBlock.map((d) => (
+                      <div key={d.id} className="bg-white/90 p-2.5 rounded-lg border border-rose-200 text-xs space-y-1 text-slate-800">
+                        {[
+                          ['اسم الشركة', d.companyName || '—'],
+                          ['القرض بإسم', d.loanUnderName || '—'],
+                          ['رقم العميل', d.clientNumber || '—'],
+                          ['الرقم القومى', d.nationalId || '—'],
+                          ['مبلغ التعثر', `${(d.defaultAmount || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })} ج.م`],
+                          ['تاريخ الحالة', d.statusDate ? formatDateCustom(d.statusDate) : '—'],
+                          ['تاريخ الطلب', d.requestDate ? formatDateCustom(d.requestDate) : '—'],
+                          ['تاريخ الاشتراك', d.subscriptionDate ? formatDateCustom(d.subscriptionDate) : '—'],
+                        ].map(([k, v]) => (
+                          <div key={k} className="flex items-center justify-between">
+                            <span className="font-bold text-slate-600">{k}:</span>
+                            <span className="font-bold text-slate-900">{v}</span>
+                          </div>
+                        ))}
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-slate-600">الحالة:</span>
+                          <DefaultStatusCell status={d.status} />
+                        </div>
+                      </div>
+                    ))}
+                    <p className="text-[11px] text-rose-700 leading-relaxed font-bold">
+                      ⚠️ لحين تسجيل (تم اعادة التفعيل من الشركة) للعضو في صفحة التعثر.
+                    </p>
+                  </div>
+                )}
 
                 {/* Duplication check alerts */}
                 {(() => {
@@ -1295,6 +1394,29 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                     </div>
                   </div>
 
+                  {/* Admin exception: classify the duration as short (under 1 month / 3 months) */}
+                  {user?.role === 'admin' && (
+                    <div className="bg-white/90 border border-amber-200 rounded-xl p-3.5 mt-3 shadow-2xs">
+                      <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={shortTermOverride}
+                          onChange={(e) => setShortTermOverride(e.target.checked)}
+                          className="accent-amber-500 w-4 h-4 mt-0.5"
+                        />
+                        <span className="text-xs">
+                          <span className="font-black text-amber-900 block">استثناء مدة الاشتراك: معاملة الطلب كمدة قصيرة</span>
+                          <span className="text-[11px] text-slate-600 block mt-0.5">
+                            بيتصنف الطلب «أقل من شهر / أقل من 3 شهور» (حسب تاريخ الاشتراك) حتى لو الأيام الفعلية أكتر، ومقابل الانتفاع بيتحسب صفر. الأيام الفعلية بتفضل كما هي.
+                          </span>
+                          <span className="text-[11px] font-bold text-slate-700 block mt-1">
+                            الأيام الفعلية: {liveCalcs.days} يوم — التصنيف الحالي: {liveCalcs.type || '—'}
+                          </span>
+                        </span>
+                      </label>
+                    </div>
+                  )}
+
                   {/* Custom Exception Amounts Panel */}
                   <div className="bg-white/90 border border-amber-200 rounded-xl p-3.5 space-y-3 mt-3 shadow-2xs">
                     <div className="text-xs font-black text-amber-900 flex items-center justify-between border-b border-amber-100 pb-2">
@@ -1666,7 +1788,13 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                   <input
                     type="number"
                     value={checksPaid === 0 ? '' : checksPaid}
-                    onChange={(e) => setChecksPaid(e.target.value === '' ? 0 : parseFloat(e.target.value) || 0)}
+                    onChange={(e) => {
+                      // Total of the checks stays the same: what is paid comes out of the unpaid checks
+                      const next = e.target.value === '' ? 0 : parseFloat(e.target.value) || 0;
+                      const delta = next - checksPaid;
+                      setChecksPaid(next);
+                      setChecksUnpaid((prev) => Math.max(0, prev - delta));
+                    }}
                     onFocus={(e) => e.target.select()}
                     placeholder="0"
                     className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-amber-400 text-left font-mono"
@@ -1684,6 +1812,9 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                   />
                 </div>
               </div>
+              <p className="text-[10px] text-slate-400 -mt-1">
+                إجمالي الشيكات = المسددة + غير المسددة ({(checksPaid + checksUnpaid).toLocaleString()}). تسجيل مبلغ مسدد بيخصمه تلقائياً من غير المسددة، والحقلين تقدري تعدليهم يدوي.
+              </p>
 
               <div>
                 <label className="block text-xs font-medium text-slate-500 mb-1">التجديد السنوي المستحق</label>

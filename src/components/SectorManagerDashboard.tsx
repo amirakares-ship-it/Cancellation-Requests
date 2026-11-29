@@ -34,6 +34,7 @@ const DURATION_COLORS: Record<DurationKey, string> = {
 const RESULT_COLORS = { accepted: '#10b981', rejected: '#f43f5e', pending: '#a3a3a3' };
 
 const getDurationKey = (r: any): DurationKey => {
+  if (r.shortTermOverride) return 'lt1m'; // admin exception: treated as a short subscription
   let days = Number(r.days);
   if (!Number.isFinite(days)) {
     // Fallback on the stored classification when days is missing

@@ -687,7 +687,12 @@ export default function RequestsList({
                         {typeof r.refundAmount === 'number' 
                           ? `${r.refundAmount.toLocaleString()} ${r.currency || 'ج.م'}` 
                           : (r.refundAmount || '—')}
-                        {r.paymentMethod !== 'ABK' && r.refundToClient !== undefined && r.refundToClient !== 'Not Required' && (
+                        {r.status !== 'Deletion' && r.refundToClient !== undefined && r.refundToClient !== 'Not Required' && (
+                          // Deletion: nothing is returned to the member, so the line never shows
+                          // (it appears again if the status becomes Cancelled).
+                          // ABK: show it only when there is an actual amount; other payers keep the old behaviour.
+                          r.paymentMethod !== 'ABK' || (Number(String(r.refundToClient).replace(/,/g, '')) > 0)
+                        ) && (
                           <span className="block text-[11px] font-bold text-purple-700 whitespace-normal break-words mt-0.5">
                             الرد للعميل: {typeof r.refundToClient === 'number' ? `${r.refundToClient.toLocaleString()} ${r.currency || 'ج.م'}` : r.refundToClient}
                           </span>

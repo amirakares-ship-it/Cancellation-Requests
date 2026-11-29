@@ -633,6 +633,7 @@ async function loadDb(opts?: { keepCurrentOnFailure?: boolean }): Promise<boolea
     if (!db.auditLogs || !Array.isArray(db.auditLogs)) db.auditLogs = DEFAULT_DB.auditLogs;
     if (!db.documentRequirements || typeof db.documentRequirements !== "object" || Array.isArray(db.documentRequirements)) db.documentRequirements = {};
     if (!db.debtImportBatches || !Array.isArray(db.debtImportBatches)) db.debtImportBatches = [];
+    if (!db.defaultedMembers || !Array.isArray(db.defaultedMembers)) db.defaultedMembers = [];
     if (!db.cancellationSettlementBatches || !Array.isArray(db.cancellationSettlementBatches)) db.cancellationSettlementBatches = [];
     if (!db.emailLogs || !Array.isArray(db.emailLogs)) db.emailLogs = DEFAULT_DB.emailLogs;
     if (!db.smtpSettings) db.smtpSettings = DEFAULT_DB.smtpSettings;
@@ -2016,8 +2017,18 @@ function calculateRequestFields(reqData: any, customFormulas?: any): any {
 
   const cutoff = parseAnyDate(formulas.cutoffDate) || new Date("2026-07-01");
   const isAfterCutoff = subDate && subDate.getTime() >= cutoff.getTime();
+  // Admin exception: treat as a short subscription whatever the real days are
+  const shortTermOverride = !!reqData.shortTermOverride;
 
-  if (isAfterCutoff) {
+  if (shortTermOverride) {
+    if (isAfterCutoff) {
+      type = formulas.newDaysLabel || "اقل من شهر";
+      type2 = "Less 1 month";
+    } else {
+      type = formulas.oldDaysLabel || "اقل من 3 شهور";
+      type2 = "Less 3 months";
+    }
+  } else if (isAfterCutoff) {
     if (days <= (formulas.newDaysThreshold ?? 30)) {
       type = formulas.newDaysLabel || "اقل من شهر";
       type2 = "Less 1 month";
@@ -2124,7 +2135,7 @@ function calculateRequestFields(reqData: any, customFormulas?: any): any {
   const exemptDocs = formulas.usageFeeExemptDocuments || ["جهة سيادية"];
   const allowExceptionNotesExempt = formulas.usageFeeExemptExceptions !== false;
 
-  const isTypeExempt = exemptTypes.includes(type) || (exemptTypes.includes("International") && reqData.membershipType === "International");
+  const isTypeExempt = shortTermOverride || exemptTypes.includes(type) || (exemptTypes.includes("International") && reqData.membershipType === "International");
   const isClubExempt = exemptClubs.some((c: string) => {
     if (!c) return false;
     const cLower = c.toLowerCase().trim();
@@ -2504,8 +2515,15 @@ function normalizeMembershipNumber(mem: any): string {
     .replace(/[-_–—\s\/\.\\]/g, '');
 }
 
+const NO_MEMBERSHIP_NUMBER = "بدون رقم";
+const isNoMembershipNumber = (v: any): boolean => String(v ?? "").trim() === NO_MEMBERSHIP_NUMBER;
+const isSalesOfficeClub = (club: any): boolean =>
+  /sales\s*[-_]?\s*office|سيلز\s*[اأإ]?وفيس|مكتب\s*(ال)?مبيعات/i.test(String(club ?? ""));
+
 function isSameMembershipNumber(mem1: any, mem2: any): boolean {
   if (!mem1 || !mem2) return false;
+  // Several requests can legitimately have "no number": never duplicates of each other
+  if (isNoMembershipNumber(mem1) || isNoMembershipNumber(mem2)) return false;
   const s1 = String(mem1).trim().toLowerCase();
   const s2 = String(mem2).trim().toLowerCase();
   if (s1 === s2) return true;
@@ -2626,6 +2644,19 @@ app.post("/api/requests", requireAuth, async (req, res) => {
 
   // Uniqueness validation of Membership Number (رقم العضوية)
   const { membershipNumber } = req.body;
+  // "بدون رقم" is allowed only for admin + Sales Office branch
+  if (isNoMembershipNumber(membershipNumber) && !(user.role === "admin" && isSalesOfficeClub(req.body.club))) {
+    return res.status(400).json({ error: "خيار (بدون رقم) متاح للأدمن فقط عند اختيار فرع Sales Office." });
+  }
+  // Defaulted member (صفحة التعثر): Cancelled / Cheque Pending without reactivation can't be accepted
+  const blockingDefaults = findBlockingDefaults(membershipNumber);
+  if (blockingDefaults.length > 0) {
+    return res.status(400).json({
+      error: `رقم العضوية (${String(membershipNumber).trim()}) مسجل في صفحة التعثر (Default) ولم يتم إعادة تفعيله، لا يمكن قبول الطلب.`,
+      code: "DEFAULTED_MEMBER",
+      defaultInfo: blockingDefaults,
+    });
+  }
   const existingWithSameNum = db.requests.filter((r) => isSameMembershipNumber(r.membershipNumber, membershipNumber));
   
   // Exception: Can submit if previous is Rejected
@@ -2784,7 +2815,19 @@ app.put("/api/requests/:id", requireAuth, async (req, res) => {
 
   // Check unique membership number exception if changed
   const { membershipNumber } = req.body;
+  if (isNoMembershipNumber(membershipNumber) && !isNoMembershipNumber(existingRequest.membershipNumber)
+      && !(user.role === "admin" && isSalesOfficeClub(req.body.club || existingRequest.club))) {
+    return res.status(400).json({ error: "خيار (بدون رقم) متاح للأدمن فقط عند اختيار فرع Sales Office." });
+  }
   if (membershipNumber && !isSameMembershipNumber(membershipNumber, existingRequest.membershipNumber)) {
+    const blockingDefaultsOnEdit = findBlockingDefaults(membershipNumber);
+    if (blockingDefaultsOnEdit.length > 0) {
+      return res.status(400).json({
+        error: `رقم العضوية (${String(membershipNumber).trim()}) مسجل في صفحة التعثر (Default) ولم يتم إعادة تفعيله، لا يمكن قبوله.`,
+        code: "DEFAULTED_MEMBER",
+        defaultInfo: blockingDefaultsOnEdit,
+      });
+    }
     const existingWithSameNum = db.requests.filter((r) => isSameMembershipNumber(r.membershipNumber, membershipNumber) && String(r.id) !== String(reqId));
     const isDuplicateActive = existingWithSameNum.some((r) => r.status !== "Rejected" && r.result !== "Rejected" && !String(r.status || "").includes("مرفوض") && !String(r.result || "").includes("مرفوض"));
     if (isDuplicateActive) {
@@ -3973,6 +4016,262 @@ function applyCompanyDebtsImport(rows: any[], actor?: { username: string; name: 
   return { updatedCount, nonZeroDebtCount, zeroDebtCount, totalDebtAmount, notFoundList, updatedMembersList, rejectedDebtList };
 }
 
+// ===========================================================================
+// صفحة التعثر (Default) -- defaulted members uploaded from Excel by the admin
+// ===========================================================================
+type DefaultStatus = "Cancelled" | "Retained" | "Reactive" | "Cheque Pending";
+
+const normHeader = (h: any): string =>
+  String(h ?? "")
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0640]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/[^a-z0-9\u0621-\u064A]/g, "");
+
+const DEFAULT_HEADER_ALIASES: Record<string, string[]> = {
+  companyName: ["اسمالشركه", "الشركه", "companyname", "company"],
+  loanUnderName: ["القرضباسم", "القرضبسم", "قرضباسم", "loanundername", "loanname"],
+  membershipNumber: ["رقمالعضويه", "العضويه", "membershipnumber", "membershipno", "membership"],
+  clientNumber: ["رقمالعميل", "كودالعميل", "clientnumber", "clientno", "customernumber"],
+  nationalId: ["الرقمالقومي", "رقمقومي", "الرقمالقوميللعميل", "nationalid", "nid"],
+  defaultAmount: ["مبلغالتعثر", "التعثر", "defaultamount", "amount"],
+  status: ["الحاله", "حالهالتعثر", "status"],
+  statusDate: ["تاريخالحاله", "statusdate"],
+  reactive: ["اعادهتفعيل", "اعادهالتفعيل", "reactive", "reactivate", "reactivated"],
+  requestDate: ["تاريخالطلب", "requestdate"],
+  subscriptionDate: ["تاريخالاشتراك", "subscriptiondate"],
+};
+
+const pickDefaultField = (raw: any, field: string): any => {
+  const aliases = DEFAULT_HEADER_ALIASES[field] || [];
+  for (const key of Object.keys(raw || {})) {
+    if (aliases.includes(normHeader(key))) return raw[key];
+  }
+  return undefined;
+};
+
+function normalizeDefaultStatus(v: any): DefaultStatus | null {
+  const t = normHeader(v);
+  if (!t) return null;
+  if (["cancelled", "canceled", "cancel", "ملغي", "ملغيه", "الغاء"].includes(t)) return "Cancelled";
+  if (["retained", "retain", "محتفظ", "تماحتفاظ", "احتفاظ"].includes(t)) return "Retained";
+  if (["reactive", "reactivated", "reactivate", "اعادهتفعيل", "تفعيل"].includes(t)) return "Reactive";
+  if (["chequepending", "checkpending", "chequependding", "chequepeding", "pendingcheque", "pendingcheck", "شيكتحتالاصدار", "شيكمعلق"].includes(t)) return "Cheque Pending";
+  if (t.includes("cheque") || t.includes("check")) return "Cheque Pending";
+  return null;
+}
+
+function isTruthyFlag(v: any): boolean {
+  if (v === true) return true;
+  if (v === false || v === null || v === undefined) return false;
+  const t = String(v).trim().toLowerCase();
+  if (!t) return false;
+  return !["false", "0", "no", "n", "لا", "غير", "-", "—", "x?"].includes(t);
+}
+
+const isoDay = (d: Date | null): string => (d && !isNaN(d.getTime()) ? d.toISOString().split("T")[0] : "");
+
+// A default record blocks a new request while it is Cancelled / Cheque Pending and not reactivated.
+// (Retained, or the separate Reactive checkbox ticked, never blocks. The status value "Reactive" alone does not unblock.)
+const isBlockingDefault = (rec: any): boolean =>
+  (rec.status === "Cancelled" || rec.status === "Cheque Pending") && !rec.reactive;
+
+const findBlockingDefaults = (membershipNumber: any): any[] => {
+  if (!membershipNumber || isNoMembershipNumber(membershipNumber)) return [];
+  return (db.defaultedMembers || []).filter(
+    (rec: any) => isBlockingDefault(rec) && isSameMembershipNumber(rec.membershipNumber, membershipNumber)
+  );
+};
+
+const defaultDurationDays = (sub: string, req: string): number | null => {
+  const a = parseAnyDate(sub);
+  const b = parseAnyDate(req);
+  if (!a || !b) return null;
+  return Math.max(0, Math.round((b.getTime() - a.getTime()) / 86400000));
+};
+
+app.get("/api/defaults", requireAuth, (_req, res) => {
+  res.json({ defaults: db.defaultedMembers || [] });
+});
+
+app.get("/api/defaults/check", requireAuth, (req, res) => {
+  const number = String(req.query.number || "").trim();
+  const records = findBlockingDefaults(number);
+  res.json({ blocked: records.length > 0, records });
+});
+
+app.post("/api/defaults/import", requireAuth, async (req, res) => {
+  const user = (req as any).user;
+  if (user.role !== "admin") return res.status(403).json({ error: "رفع شيت التعثر متاح للأدمن فقط" });
+  const { rows } = req.body;
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return res.status(400).json({ error: "ملف الإكسل لا يحتوي على بيانات" });
+  }
+
+  const accepted: any[] = [];
+  const skipped: { rowNumber: number; reason: string; raw: any }[] = [];
+  const inBatch: any[] = [];
+
+  rows.forEach((raw: any, idx: number) => {
+    const rowNumber = idx + 2; // header is row 1 in Excel
+    const clean = (v: any) => (v === undefined || v === null ? "" : String(v).trim());
+    let memRaw = pickDefaultField(raw, "membershipNumber");
+    if (typeof memRaw === "number") memRaw = String(memRaw);
+    const membershipNumber = clean(memRaw).replace(/\.0+$/, "");
+    if (!membershipNumber) {
+      skipped.push({ rowNumber, reason: "رقم العضوية فارغ", raw });
+      return;
+    }
+    const status = normalizeDefaultStatus(pickDefaultField(raw, "status"));
+    if (!status) {
+      skipped.push({ rowNumber, reason: "الحالة غير معروفة (المسموح: Cancelled / Retained / Reactive / Cheque Pending)", raw });
+      return;
+    }
+
+    // Duplicate rule: the same membership number may repeat only when the earlier record
+    // is Retained or has the Reactive checkbox ticked. Otherwise the duplicate is not uploaded.
+    const conflictExisting = (db.defaultedMembers || []).find(
+      (r: any) => isBlockingDefault(r) && isSameMembershipNumber(r.membershipNumber, membershipNumber)
+    );
+    const conflictInSheet = inBatch.find(
+      (r: any) => isBlockingDefault(r) && isSameMembershipNumber(r.membershipNumber, membershipNumber)
+    );
+    if (conflictExisting || conflictInSheet) {
+      const c = conflictExisting || conflictInSheet;
+      const where = conflictExisting ? "موجود بالفعل في صفحة التعثر" : `مكرر داخل نفس الشيت (قبل الصف ${c.__row})`;
+      skipped.push({
+        rowNumber,
+        reason: `رقم العضوية ${where} بحالة ${c.status === "Cheque Pending" ? "Cheque Pending" : "Cancelled"} ولم يتم إعادة تفعيله`,
+        raw,
+      });
+      return;
+    }
+
+    const amountRaw = pickDefaultField(raw, "defaultAmount");
+    const amountNum = typeof amountRaw === "number" ? amountRaw : parseFloat(clean(amountRaw).replace(/,/g, ""));
+    const requestDate = isoDay(parseAnyDate(pickDefaultField(raw, "requestDate")));
+    const subscriptionDate = isoDay(parseAnyDate(pickDefaultField(raw, "subscriptionDate")));
+    const rec: any = {
+      id: `df_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      companyName: clean(pickDefaultField(raw, "companyName")),
+      loanUnderName: clean(pickDefaultField(raw, "loanUnderName")),
+      membershipNumber,
+      clientNumber: clean(pickDefaultField(raw, "clientNumber")).replace(/\.0+$/, ""),
+      nationalId: clean(pickDefaultField(raw, "nationalId")).replace(/\.0+$/, ""),
+      defaultAmount: Number.isFinite(amountNum) ? amountNum : 0,
+      status,
+      statusDate: isoDay(parseAnyDate(pickDefaultField(raw, "statusDate"))),
+      reactive: isTruthyFlag(pickDefaultField(raw, "reactive")),
+      requestDate,
+      subscriptionDate,
+      durationDays: defaultDurationDays(subscriptionDate, requestDate),
+      createdAt: new Date().toISOString(),
+      createdBy: user.username,
+    };
+    if (rec.reactive) {
+      rec.reactiveAt = new Date().toISOString();
+      rec.reactiveBy = user.username;
+    }
+    accepted.push(rec);
+    inBatch.push({ ...rec, __row: rowNumber });
+  });
+
+  db.defaultedMembers = [...(db.defaultedMembers || []), ...accepted];
+  await saveDb();
+  logAudit(
+    user.username, user.name, user.role,
+    "رفع شيت التعثر",
+    `تم رفع ${accepted.length} سجل تعثر${skipped.length ? `، وتم استبعاد ${skipped.length} صف (تكرار / بيانات ناقصة)` : ""}`
+  );
+  res.json({ success: true, importedCount: accepted.length, skippedCount: skipped.length, skipped, defaults: db.defaultedMembers });
+});
+
+// Edit one default record (admin)
+app.put("/api/defaults/:id", requireAuth, async (req, res) => {
+  const user = (req as any).user;
+  if (user.role !== "admin") return res.status(403).json({ error: "تعديل سجلات التعثر متاح للأدمن فقط" });
+  const rec = (db.defaultedMembers || []).find((r: any) => r.id === req.params.id);
+  if (!rec) return res.status(404).json({ error: "السجل غير موجود" });
+
+  const b = req.body || {};
+  const clean = (v: any) => (v === undefined || v === null ? "" : String(v).trim());
+  const membershipNumber = clean(b.membershipNumber ?? rec.membershipNumber);
+  if (!membershipNumber) return res.status(400).json({ error: "رقم العضوية مطلوب" });
+  const status = normalizeDefaultStatus(b.status ?? rec.status);
+  if (!status) return res.status(400).json({ error: "الحالة غير معروفة" });
+
+  // Changing the membership number to one that already has an un-reactivated Cancelled / Cheque Pending record is not allowed
+  if (!isSameMembershipNumber(membershipNumber, rec.membershipNumber)) {
+    const clash = (db.defaultedMembers || []).find(
+      (r: any) => r.id !== rec.id && isBlockingDefault(r) && isSameMembershipNumber(r.membershipNumber, membershipNumber)
+    );
+    if (clash) return res.status(400).json({ error: `رقم العضوية (${membershipNumber}) موجود بالفعل في صفحة التعثر بحالة ${clash.status} ولم يتم إعادة تفعيله` });
+  }
+
+  const amountNum = typeof b.defaultAmount === "number" ? b.defaultAmount : parseFloat(clean(b.defaultAmount).replace(/,/g, ""));
+  const dateOrKeep = (key: string) => (b[key] === undefined ? rec[key] : isoDay(parseAnyDate(b[key])));
+
+  rec.companyName = clean(b.companyName ?? rec.companyName);
+  rec.loanUnderName = clean(b.loanUnderName ?? rec.loanUnderName);
+  rec.membershipNumber = membershipNumber;
+  rec.clientNumber = clean(b.clientNumber ?? rec.clientNumber);
+  rec.nationalId = clean(b.nationalId ?? rec.nationalId);
+  rec.defaultAmount = Number.isFinite(amountNum) ? amountNum : rec.defaultAmount || 0;
+  rec.status = status;
+  rec.statusDate = dateOrKeep("statusDate");
+  rec.requestDate = dateOrKeep("requestDate");
+  rec.subscriptionDate = dateOrKeep("subscriptionDate");
+  rec.durationDays = defaultDurationDays(rec.subscriptionDate, rec.requestDate);
+  if (b.reactive !== undefined) {
+    const flag = !!b.reactive;
+    if (flag && !rec.reactive) { rec.reactiveAt = new Date().toISOString(); rec.reactiveBy = user.username; }
+    if (!flag) { delete rec.reactiveAt; delete rec.reactiveBy; }
+    rec.reactive = flag;
+  }
+  rec.updatedAt = new Date().toISOString();
+  rec.updatedBy = user.username;
+
+  await saveDb();
+  logAudit(user.username, user.name, user.role, "تعديل سجل تعثر", `تم تعديل سجل التعثر لرقم العضوية ${rec.membershipNumber}`);
+  res.json({ success: true, defaults: db.defaultedMembers });
+});
+
+// Delete one or many default records (admin)
+app.post("/api/defaults/delete", requireAuth, async (req, res) => {
+  const user = (req as any).user;
+  if (user.role !== "admin") return res.status(403).json({ error: "حذف سجلات التعثر متاح للأدمن فقط" });
+  const { ids } = req.body;
+  if (!Array.isArray(ids) || ids.length === 0) return res.status(400).json({ error: "لم يتم تحديد أي سجل" });
+  const before = (db.defaultedMembers || []).length;
+  db.defaultedMembers = (db.defaultedMembers || []).filter((r: any) => !ids.includes(r.id));
+  const removed = before - db.defaultedMembers.length;
+  await saveDb();
+  logAudit(user.username, user.name, user.role, "حذف سجلات تعثر", `تم حذف ${removed} سجل من صفحة التعثر`);
+  res.json({ success: true, removed, defaults: db.defaultedMembers });
+});
+
+app.patch("/api/defaults/reactive", requireAuth, async (req, res) => {
+  const user = (req as any).user;
+  if (user.role !== "admin") return res.status(403).json({ error: "تعديل إعادة التفعيل متاح للأدمن فقط" });
+  const { ids, reactive } = req.body;
+  if (!Array.isArray(ids) || ids.length === 0) return res.status(400).json({ error: "لم يتم تحديد أي سجل" });
+  const flag = !!reactive;
+  let changed = 0;
+  (db.defaultedMembers || []).forEach((r: any) => {
+    if (ids.includes(r.id) && !!r.reactive !== flag) {
+      r.reactive = flag;
+      if (flag) { r.reactiveAt = new Date().toISOString(); r.reactiveBy = user.username; }
+      else { delete r.reactiveAt; delete r.reactiveBy; }
+      changed++;
+    }
+  });
+  await saveDb();
+  logAudit(user.username, user.name, user.role, flag ? "تفعيل إعادة التفعيل (تعثر)" : "إلغاء إعادة التفعيل (تعثر)", `تم تعديل ${changed} سجل في صفحة التعثر`);
+  res.json({ success: true, changed, defaults: db.defaultedMembers });
+});
+
 app.post("/api/requests/import-company-debts", requireAuth, async (req, res) => {
   const user = (req as any).user;
   if (user.role !== "admin" && user.role !== "auditor") {
@@ -4350,7 +4649,7 @@ app.post("/api/requests/import", requireAuth, async (req, res) => {
       return;
     }
 
-    const existingWithSameNum = db.requests.filter((r) => String(r.membershipNumber).trim() === String(row.membershipNumber).trim());
+    const existingWithSameNum = isNoMembershipNumber(row.membershipNumber) ? [] : db.requests.filter((r) => String(r.membershipNumber).trim() === String(row.membershipNumber).trim());
     const existingActive = existingWithSameNum.find((r) => r.status !== "Rejected" && r.result !== "Rejected");
 
     if (existingActive) {
