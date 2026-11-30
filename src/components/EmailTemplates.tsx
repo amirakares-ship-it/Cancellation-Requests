@@ -176,7 +176,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
     setDirty(false);
   };
 
-  const confirmDiscard = () => !dirty || window.confirm('فيه تعديلات في الرسالة الحالية هتضيع لو غيّرتي القالب أو الطلب. تكمّلي؟');
+  const confirmDiscard = () => !dirty || window.confirm('فيه تعديلات في الرسالة الحالية هتضيع لو غيّرت القالب أو الطلب. تكمّل؟');
 
   const chooseTemplate = (t: EmailTemplate) => {
     if (t.id !== selectedId && !confirmDiscard()) return;
@@ -243,7 +243,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
     try {
       const added = await Promise.all(picked.map(async (f) => ({ name: f.name, size: f.size, type: f.type || 'application/octet-stream', content: await readFileAsBase64(f) })));
       setAttachments((p) => [...p, ...added]);
-    } catch { setAttachError('تعذر قراءة أحد الملفات، جربي تاني.'); }
+    } catch { setAttachError('تعذر قراءة أحد الملفات، جرب تانى.'); }
   };
 
   // ---------- contacts picker ----------
@@ -259,7 +259,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
     let toAddr = to; let ccAddr = cc; let subj = subject;
     if (opts.test) {
       const saved = localStorage.getItem('email_test_addr') || '';
-      const addr = window.prompt('اكتبي بريدك لإرسال نسخة تجريبية له:', saved);
+      const addr = window.prompt('اكتب بريدك لإرسال نسخة تجريبية له:', saved);
       if (!addr) return;
       if (!isValidEmail(addr.trim())) { flash('err', 'عنوان البريد غير صحيح'); return; }
       localStorage.setItem('email_test_addr', addr.trim());
@@ -270,7 +270,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
     const bad = [...toList, ...ccList].filter((a) => !isValidEmail(a));
     if (toList.length === 0 || bad.length) { flash('err', `عناوين بريد غير صحيحة: ${bad.join('، ') || 'مفيش عنوان في خانة إلى'}`); return; }
     if (!opts.test && leftovers.length > 0 &&
-      !window.confirm(`لسه فيه متغيرات ما اتعوّضتش: ${leftovers.join(' ')}\nتبعتي الرسالة كده؟`)) return;
+      !window.confirm(`لسه فيه متغيرات ما اتعوّضتش: ${leftovers.join(' ')}\nتبعت الرسالة كده؟`)) return;
 
     setSending(true);
     try {
@@ -407,7 +407,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-black text-slate-900 flex items-center gap-2"><Mail className="w-5 h-5 text-amber-500" /> مركز المراسلات</h2>
-          <p className="text-[11px] text-slate-500 mt-0.5">أنشئي قوالب بريد بنصك وتوقيعك، واختاري الطلب وأرسلي.</p>
+          <p className="text-[11px] text-slate-500 mt-0.5">أنشئ قوالب بريد بنصك وتوقيعك، واختار الطلب وأرسل.</p>
         </div>
         <div className="flex items-center gap-1 bg-slate-100 rounded-xl p-1">
           <button type="button" onClick={() => setTab('compose')}
@@ -498,7 +498,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
               ) : (
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
-                  <input className={`${fieldCls} pr-9`} placeholder="ابحثي برقم العضوية أو الاسم أو رقم الطلب... (أو اتركيها فاضية لرسالة عامة)"
+                  <input className={`${fieldCls} pr-9`} placeholder="ابحث برقم العضوية أو الاسم أو رقم الطلب... (أو اتركها فاضية لرسالة عامة)"
                     value={reqQuery} onChange={(e) => { setReqQuery(e.target.value); setReqOpen(true); }} onFocus={() => setReqOpen(true)} />
                   {reqOpen && reqMatches.length > 0 && (
                     <div className="absolute z-20 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-64 overflow-y-auto">
@@ -548,7 +548,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
 
             {leftovers.length > 0 && (
               <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-900">
-                {req ? 'متغيرات غير معروفة في النص:' : 'اختاري طلب لتتعوض المتغيرات:'} <span className="font-mono" dir="ltr">{leftovers.join('  ')}</span>
+                {req ? 'متغيرات غير معروفة في النص:' : 'اختار طلب لتتعوض المتغيرات:'} <span className="font-mono" dir="ltr">{leftovers.join('  ')}</span>
               </div>
             )}
 
@@ -556,7 +556,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
             <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
               <input type="checkbox" className="accent-amber-500" checked={withSignature} onChange={(e) => setWithSignature(e.target.checked)} />
               إضافة التوقيع في آخر الرسالة
-              {!signature.trim() && <span className="text-[10px] font-medium text-slate-400">(التوقيع فاضي — اضبطيه من زر "التوقيع")</span>}
+              {!signature.trim() && <span className="text-[10px] font-medium text-slate-400">(التوقيع فاضي — اضبطه من زر "التوقيع")</span>}
             </label>
             {withSignature && signature.trim() && (
               <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-[11px] text-slate-600 whitespace-pre-line leading-relaxed">{signature}</div>
@@ -790,7 +790,7 @@ function TemplateEditor({ template, sampleRequest, onClose, onSave, onRestore }:
         </div>
 
         <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-          <p className="text-[11px] font-black text-slate-700 mb-2">متغيرات — اضغطي على المتغير لإدراجه في الخانة اللي كنتي واقفة فيها</p>
+          <p className="text-[11px] font-black text-slate-700 mb-2">متغيرات — اضغط على المتغير لإدراجه في الخانة اللي كنت واقف فيها</p>
           <div className="flex flex-wrap gap-1.5">
             {VARIABLES.map((v) => (
               <button type="button" key={v.key} onClick={() => insertVar(v.key)} title={`{${v.key}}`}
@@ -810,7 +810,7 @@ function TemplateEditor({ template, sampleRequest, onClose, onSave, onRestore }:
 
         {preview && (
           <div className="rounded-xl border border-slate-200 bg-white p-3 text-xs space-y-1.5">
-            {!sampleRequest && <p className="text-[11px] text-amber-700 font-bold">اختاري طلب في صفحة الكتابة عشان المتغيرات تتعوض في المعاينة.</p>}
+            {!sampleRequest && <p className="text-[11px] text-amber-700 font-bold">اختار طلب في صفحة الكتابة عشان المتغيرات تتعوض في المعاينة.</p>}
             <p><span className="font-black text-slate-500">إلى:</span> <span className="font-mono" dir="ltr">{applyVars(t.to, sampleRequest)}</span></p>
             <p><span className="font-black text-slate-500">الموضوع:</span> {applyVars(t.subject, sampleRequest)}</p>
             <pre className="whitespace-pre-wrap font-sans leading-relaxed text-slate-800 pt-1 border-t border-slate-100">{applyVars(t.body, sampleRequest)}</pre>
@@ -847,7 +847,7 @@ function SignatureDialog({ value, onClose, onSave }: { value: string; onClose: (
   return (
     <Modal title="توقيع الرسائل" onClose={onClose}>
       <div className="space-y-3">
-        <p className="text-[11px] text-slate-500 leading-relaxed">التوقيع واحد لكل الرسائل، وبيتضاف في آخرها لو علّمتي "إضافة التوقيع".</p>
+        <p className="text-[11px] text-slate-500 leading-relaxed">التوقيع واحد لكل الرسائل، وبيتضاف في آخرها لو علّمت "إضافة التوقيع".</p>
         <textarea rows={7} className={`${fieldCls} leading-relaxed`} value={v} onChange={(e) => setV(e.target.value)} placeholder={'الاسم\nالوظيفة\nتليفون: ...'} />
         {err && <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">{err}</div>}
         <div className="flex justify-end gap-2">
@@ -889,7 +889,7 @@ function ContactsDialog({ contacts, onClose, onChange, authHeaders }: {
   return (
     <Modal title="جهات الاتصال" onClose={onClose}>
       <div className="space-y-3">
-        <p className="text-[11px] text-slate-500">مجموعات بريد جاهزة (مثل: المالية، Data Admin) تختاريها بدل ما تكتبي العناوين كل مرة.</p>
+        <p className="text-[11px] text-slate-500">مجموعات بريد جاهزة (مثل: المالية، Data Admin) تختارها بدل ما تكتب العناوين كل مرة.</p>
         {contacts.length === 0 && !editing && <p className="text-center text-xs text-slate-400 py-4">لا توجد جهات اتصال</p>}
         <ul className="divide-y divide-slate-100 border border-slate-100 rounded-xl">
           {contacts.map((c) => (
