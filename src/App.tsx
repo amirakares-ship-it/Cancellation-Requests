@@ -2114,8 +2114,8 @@ export default function App() {
 
         {/* Tab 4: Simulated Emails Center */}
         {activeTab === 'emails' && currentUser.role === 'admin' && (
-          <EmailTemplates 
-            request={editingRequest || requests[0]} 
+          <EmailTemplates
+            requests={requests}
             user={currentUser}
             onSendSuccess={fetchAllData}
           />

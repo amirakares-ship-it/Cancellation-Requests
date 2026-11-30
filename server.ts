@@ -544,6 +544,96 @@ let dbLoadPromise: Promise<void> | null = null;
 // local fallback copy -- that swap is what made all the data "disappear"
 // (and block saving) until the next successful load. Returns false when the
 // refresh could not be done, true otherwise.
+// --- Email center defaults (declared before loadDb, which seeds them on startup) ---
+const DEFAULT_EMAIL_SIGNATURE = "إدارة مراجعة تسوية العضويات المركزية\nوادي دجلة";
+
+const DEFAULT_EMAIL_TEMPLATES: any[] = [
+  {
+    defaultKey: "club",
+    name: "إشعار الفرع (التحصيل الورقي)",
+    to: "{بريد_الفرع}",
+    cc: "",
+    subject: "تنبيه عاجل: استلام أصول إيصالات الإلغاء للمشترك {اسم_العضو}",
+    body:
+      "السادة إدارة نادي وادي دجلة - فرع {الفرع}\n\n" +
+      "تحية طيبة وبعد،،\n" +
+      "يرجى التكرم بالاتصال بالمشترك: {اسم_العضو}، صاحب العضوية رقم: ({رقم_العضوية})\n" +
+      "وإبلاغه بضرورة تسليم أصل إيصالات سداد الاشتراك المقدمة وصورة البطاقة الشخصية وصيغة التنازل الورقي للبدء في تسييل الشيك المعتمد وصرف القيمة المستردة المقدرة بـ ({مبلغ_الاسترداد} ج.م).\n\n" +
+      "يرجى تحديث حالة \"استلام الإيصالات\" فور حيازتكم للورقيات بالأصل لإشعار المراجعة المركزية.\n\n" +
+      "شاكرين حسن تعاونكم،،",
+  },
+  {
+    defaultKey: "abk",
+    name: "فروقات ABK البنكية",
+    to: "{بريد_الفرع}",
+    cc: "",
+    subject: "فروقات التمويل والمديونية المستحقة لبنك ABK - عضوية {رقم_العضوية}",
+    body:
+      "إلى مسؤول مبيعات وتسويات فرع {الفرع}\n\n" +
+      "برجاء إحاطة المشترك {اسم_العضو} صاحب العضوية رقم ({رقم_العضوية}) بالتفاصيل المالية للبنك الأهلي الكويتي (ABK):\n\n" +
+      "• قيمة تمويل القرض الأساسي: {قيمة_التحويل} ج.م\n" +
+      "• مديونية العميل المحدثة بالبنك: {مديونية_الشركات} ج.م\n" +
+      "• قيمة شيك الإلغاء بالنادي: {مبلغ_الاسترداد} ج.م\n" +
+      "• نتيجة فرق التسوية: {نص_فرق_ABK}\n\n" +
+      "برجاء عدم تسليم شيك الصرف للعضو إلا بعد إبراز أصل إشعار السداد النقدي بالبنك الأهلي الكويتي للتسوية إن كانت عليه مديونية.\n\n" +
+      "تقبلوا وافر الاحترام والتقدير،،",
+  },
+  {
+    defaultKey: "company",
+    name: "شطب الالتزام للشركة الممولة",
+    to: "settlements@aman-finance.com",
+    cc: "",
+    subject: "تقرير لجان تصفية مديونيات تسهيلات أندية وادي دجلة - العضوية {رقم_العضوية}",
+    body:
+      "عناية السادة في إدارة التسويات المالية لشركة {طريقة_الدفع}\n\n" +
+      "تحية طيبة،،\n" +
+      "نرسل لسيادتكم بيانات تصفية العضوية الممولة من جهتكم المذكورة بالخطاب:\n" +
+      "• اسم العميل الأساسي: {اسم_العضو}\n" +
+      "• القرض مقيد باسم: {اسم_صاحب_القرض}\n" +
+      "• رقم بطاقة العميل الائتمانية / الهوية: {الرقم_القومي}\n" +
+      "• رقم العضوية المعتمدة: {رقم_العضوية}\n" +
+      "• قيمة تمويل العضوية (التحويلة): {قيمة_التحويل} ج.م\n" +
+      "• مديونية الشركة لدينا: {مديونية_الشركات} ج.م\n" +
+      "• مبلغ الخصم المطبق للائحة: {مبلغ_الخصم} ج.م\n" +
+      "• المبلغ المرتجع لحساب شركتكم لإبراء ذمة النادي: {مبلغ_الاسترداد} ج.م\n\n" +
+      "يرجى تأكيد الاستلام وتوجيه المعالجة المالية لشطب العميل في نظامكم الائتماني الموحد.\n\n" +
+      "ولكم جزيل الشكر والتقدير،،",
+  },
+  {
+    defaultKey: "data_admin",
+    name: "طلب شطب النظام (Data Admin)",
+    to: "it.data_admin@wadidegla.com",
+    cc: "",
+    subject: "طلب تجميد وشطب عضوية نهائي من نظام الأندية - العضوية {رقم_العضوية}",
+    body:
+      "السادة زملائنا في فريق شؤون شطب العضويات وتحديث البيانات (Data Admin)\n\n" +
+      "تحية طيبة وبعد،،\n" +
+      "بناءً على اعتماد المذكرة الفنية والمالية رقم ({رقم_الطلب}) المعتمدة من Director المرفقة صورتها، يرجى التكرم بشطب وتجميد العضوية التالية نهائياً في النظام الرئيسي للأندية:\n\n" +
+      "• رقم العضوية: {رقم_العضوية}\n" +
+      "• اسم المشترك: {اسم_العضو}\n" +
+      "• رقم العميل (External ID): {رقم_العميل}\n" +
+      "• فرع المشترك: {الفرع}\n" +
+      "• قيمة الشيك المستحق فعلياً للعميل: {مبلغ_الاسترداد} ج.م\n" +
+      "• حالة التحديث النهائي: {الحالة} ومقيدة بتاريخ {تاريخ_الحالة}\n\n" +
+      "يرجى تحديث حالة عضوية العميل لتصبح \"Cancelled\" أو \"Deleted\" في نظام الـ CRM وإشعارنا لإتمام الأرشفة.\n\n" +
+      "شاكرين جهودكم المتميزة،،",
+  },
+];
+
+const makeEmailTemplate = (src: any, extra: any = {}) => ({
+  id: `et_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+  name: String(src.name || "قالب جديد").trim(),
+  to: String(src.to || ""),
+  cc: String(src.cc || ""),
+  subject: String(src.subject || ""),
+  body: String(src.body || ""),
+  pinned: !!src.pinned,
+  defaultKey: src.defaultKey || undefined,
+  createdAt: new Date().toISOString(),
+  ...extra,
+});
+
+
 async function loadDb(opts?: { keepCurrentOnFailure?: boolean }): Promise<boolean> {
   const prevDb = db;
   const prevSafe = dbSourceIsSafe;
@@ -636,6 +726,10 @@ async function loadDb(opts?: { keepCurrentOnFailure?: boolean }): Promise<boolea
     if (!db.defaultedMembers || !Array.isArray(db.defaultedMembers)) db.defaultedMembers = [];
     if (!db.cancellationSettlementBatches || !Array.isArray(db.cancellationSettlementBatches)) db.cancellationSettlementBatches = [];
     if (!db.emailLogs || !Array.isArray(db.emailLogs)) db.emailLogs = DEFAULT_DB.emailLogs;
+    // Email center: seeded once (a template the admin deletes is NOT brought back automatically)
+    if (!Array.isArray(db.emailTemplates)) db.emailTemplates = DEFAULT_EMAIL_TEMPLATES.map((d) => makeEmailTemplate(d));
+    if (typeof db.emailSignature !== "string") db.emailSignature = DEFAULT_EMAIL_SIGNATURE;
+    if (!Array.isArray(db.emailContacts)) db.emailContacts = [];
     if (!db.smtpSettings) db.smtpSettings = DEFAULT_DB.smtpSettings;
     if (!db.formulas) {
       db.formulas = DEFAULT_DB.formulas;
@@ -3627,6 +3721,142 @@ app.get("/api/emails", requireAuth, async (req, res) => {
   res.json(db.emailLogs);
 });
 
+// ===========================================================================
+// Email center: templates / single signature / address book (admin only)
+// ===========================================================================
+const requireAdminForEmail = (req: any, res: any): any | null => {
+  const user = req.user;
+  if (user.role !== "admin") {
+    res.status(403).json({ error: "مركز المراسلات متاح للأدمن فقط" });
+    return null;
+  }
+  return user;
+};
+
+app.get("/api/email-center", requireAuth, (req, res) => {
+  if (!requireAdminForEmail(req, res)) return;
+  res.json({
+    templates: db.emailTemplates || [],
+    signature: db.emailSignature ?? DEFAULT_EMAIL_SIGNATURE,
+    contacts: db.emailContacts || [],
+  });
+});
+
+app.post("/api/email-templates", requireAuth, async (req, res) => {
+  const user = requireAdminForEmail(req, res);
+  if (!user) return;
+  if (!String(req.body?.name || "").trim()) return res.status(400).json({ error: "اسم القالب مطلوب" });
+  const t = makeEmailTemplate({ ...req.body, defaultKey: undefined });
+  db.emailTemplates.push(t);
+  await saveDb();
+  logAudit(user.username, user.name, user.role, "إضافة قالب بريد", `تمت إضافة قالب البريد: ${t.name}`);
+  res.json({ success: true, template: t, templates: db.emailTemplates });
+});
+
+app.put("/api/email-templates/:id", requireAuth, async (req, res) => {
+  const user = requireAdminForEmail(req, res);
+  if (!user) return;
+  const t = db.emailTemplates.find((x: any) => x.id === req.params.id);
+  if (!t) return res.status(404).json({ error: "القالب غير موجود" });
+  const b = req.body || {};
+  if (b.name !== undefined && !String(b.name).trim()) return res.status(400).json({ error: "اسم القالب مطلوب" });
+  for (const k of ["name", "to", "cc", "subject", "body"]) if (b[k] !== undefined) t[k] = String(b[k]);
+  if (b.pinned !== undefined) t.pinned = !!b.pinned;
+  t.updatedAt = new Date().toISOString();
+  await saveDb();
+  logAudit(user.username, user.name, user.role, "تعديل قالب بريد", `تم تعديل قالب البريد: ${t.name}`);
+  res.json({ success: true, template: t, templates: db.emailTemplates });
+});
+
+app.delete("/api/email-templates/:id", requireAuth, async (req, res) => {
+  const user = requireAdminForEmail(req, res);
+  if (!user) return;
+  const t = db.emailTemplates.find((x: any) => x.id === req.params.id);
+  if (!t) return res.status(404).json({ error: "القالب غير موجود" });
+  db.emailTemplates = db.emailTemplates.filter((x: any) => x.id !== req.params.id);
+  await saveDb();
+  logAudit(user.username, user.name, user.role, "حذف قالب بريد", `تم حذف قالب البريد: ${t.name}`);
+  res.json({ success: true, templates: db.emailTemplates });
+});
+
+// Reset one built-in template to its original text
+app.post("/api/email-templates/:id/restore", requireAuth, async (req, res) => {
+  const user = requireAdminForEmail(req, res);
+  if (!user) return;
+  const t = db.emailTemplates.find((x: any) => x.id === req.params.id);
+  if (!t) return res.status(404).json({ error: "القالب غير موجود" });
+  const original = DEFAULT_EMAIL_TEMPLATES.find((d) => d.defaultKey === t.defaultKey);
+  if (!original) return res.status(400).json({ error: "هذا القالب ليس من القوالب الأصلية" });
+  Object.assign(t, { name: original.name, to: original.to, cc: original.cc, subject: original.subject, body: original.body, updatedAt: new Date().toISOString() });
+  await saveDb();
+  res.json({ success: true, template: t, templates: db.emailTemplates });
+});
+
+// Bring back any built-in template that was deleted
+app.post("/api/email-templates/restore-defaults", requireAuth, async (req, res) => {
+  const user = requireAdminForEmail(req, res);
+  if (!user) return;
+  let added = 0;
+  for (const d of DEFAULT_EMAIL_TEMPLATES) {
+    if (!db.emailTemplates.some((x: any) => x.defaultKey === d.defaultKey)) {
+      db.emailTemplates.push(makeEmailTemplate(d));
+      added++;
+    }
+  }
+  await saveDb();
+  res.json({ success: true, added, templates: db.emailTemplates });
+});
+
+app.put("/api/email-signature", requireAuth, async (req, res) => {
+  const user = requireAdminForEmail(req, res);
+  if (!user) return;
+  db.emailSignature = String(req.body?.signature ?? "");
+  await saveDb();
+  logAudit(user.username, user.name, user.role, "تعديل توقيع البريد", "تم تعديل توقيع رسائل البريد الإلكتروني");
+  res.json({ success: true, signature: db.emailSignature });
+});
+
+app.post("/api/email-contacts", requireAuth, async (req, res) => {
+  const user = requireAdminForEmail(req, res);
+  if (!user) return;
+  const name = String(req.body?.name || "").trim();
+  const parsed = parseEmailList(req.body?.emails);
+  if (!name) return res.status(400).json({ error: "اسم جهة الاتصال مطلوب" });
+  if (parsed.list.length === 0) return res.status(400).json({ error: "أدخلي بريد إلكتروني واحد على الأقل" });
+  if (parsed.invalid.length > 0) return res.status(400).json({ error: `عناوين بريد غير صحيحة: ${parsed.invalid.join("، ")}` });
+  const c = { id: `ec_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, name, emails: parsed.list.join(", ") };
+  db.emailContacts.push(c);
+  await saveDb();
+  res.json({ success: true, contacts: db.emailContacts });
+});
+
+app.put("/api/email-contacts/:id", requireAuth, async (req, res) => {
+  const user = requireAdminForEmail(req, res);
+  if (!user) return;
+  const c = db.emailContacts.find((x: any) => x.id === req.params.id);
+  if (!c) return res.status(404).json({ error: "جهة الاتصال غير موجودة" });
+  const name = String(req.body?.name ?? c.name).trim();
+  const parsed = parseEmailList(req.body?.emails ?? c.emails);
+  if (!name) return res.status(400).json({ error: "اسم جهة الاتصال مطلوب" });
+  if (parsed.list.length === 0) return res.status(400).json({ error: "أدخلي بريد إلكتروني واحد على الأقل" });
+  if (parsed.invalid.length > 0) return res.status(400).json({ error: `عناوين بريد غير صحيحة: ${parsed.invalid.join("، ")}` });
+  c.name = name;
+  c.emails = parsed.list.join(", ");
+  await saveDb();
+  res.json({ success: true, contacts: db.emailContacts });
+});
+
+app.delete("/api/email-contacts/:id", requireAuth, async (req, res) => {
+  const user = requireAdminForEmail(req, res);
+  if (!user) return;
+  db.emailContacts = db.emailContacts.filter((x: any) => x.id !== req.params.id);
+  await saveDb();
+  res.json({ success: true, contacts: db.emailContacts });
+});
+
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
 // Splits "a@x.com, b@y.com; c@z.com" (comma / semicolon / new line, Arabic
 // comma too) into a de-duplicated list of addresses, reporting invalid ones.
 function parseEmailList(value: any): { list: string[]; invalid: string[] } {
@@ -3655,7 +3885,7 @@ const EMAIL_MAX_TOTAL_ATTACHMENT_BYTES = 20 * 1024 * 1024; // 20 MB decoded
 
 app.post("/api/emails/send", requireAuth, async (req, res) => {
   const user = (req as any).user;
-  const { requestId, type, recipient, cc, subject, body, attachments } = req.body;
+  const { requestId, type, recipient, cc, subject, body, attachments, plainText, templateId } = req.body;
 
   // "To" may hold several addresses separated by commas; "CC" is optional.
   const to = parseEmailList(recipient);
@@ -3716,6 +3946,9 @@ app.post("/api/emails/send", requireAuth, async (req, res) => {
     type,
     deliveryStatus: "failed",
     deliveryError: undefined as string | undefined,
+    sentBy: user.username,
+    sentByName: user.name,
+    ...(templateId ? { templateId } : {}),
   };
   if (ccParsed.list.length > 0) newEmail.cc = ccParsed.list.join(", ");
   if (mailAttachments.length > 0) {
@@ -3740,7 +3973,13 @@ app.post("/api/emails/send", requireAuth, async (req, res) => {
       to: to.list.join(", "),
       ...(ccParsed.list.length > 0 ? { cc: ccParsed.list.join(", ") } : {}),
       subject,
-      html: body,
+      // Plain-text bodies (the email center) keep their line breaks and read right-to-left
+      ...(plainText
+        ? {
+            text: String(body),
+            html: `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:1.8;text-align:right">${escapeHtml(String(body)).replace(/\r?\n/g, "<br>")}</div>`,
+          }
+        : { html: body }),
       ...(mailAttachments.length > 0 ? { attachments: mailAttachments } : {}),
     });
     newEmail.deliveryStatus = "sent";
