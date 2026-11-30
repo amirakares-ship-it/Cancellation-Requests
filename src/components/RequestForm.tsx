@@ -158,6 +158,8 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
   const [visaAmount, setVisaAmount] = useState(0);
   const [checksPaid, setChecksPaid] = useState(0);
   const [checksUnpaid, setChecksUnpaid] = useState(0);
+  // Helper field: the total of the checks. It is not saved on its own (paid + unpaid are what the calculations use).
+  const [checksTotal, setChecksTotal] = useState(0);
   const [annualRenewalDue, setAnnualRenewalDue] = useState(0);
   const [debtABKCompanies, setDebtABKCompanies] = useState(0);
 
@@ -233,7 +235,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
 
     const timer = setTimeout(async () => {
       try {
-        const token = localStorage.getItem('token') || '';
+        const token = localStorage.getItem('wd_token') || localStorage.getItem('token') || '';
         const res = await fetch(`/api/requests/check-membership?number=${encodeURIComponent(trimmed)}&excludeId=${request?.id || ''}`, {
           headers: {
             'Authorization': `Bearer ${token}`
@@ -312,6 +314,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
       setVisaAmount(request.visaAmount || 0);
       setChecksPaid(request.checksPaid || 0);
       setChecksUnpaid(request.checksUnpaid || 0);
+      setChecksTotal((request.checksPaid || 0) + (request.checksUnpaid || 0));
       setAnnualRenewalDue(request.annualRenewalDue || 0);
       setDebtABKCompanies(request.debtABKCompanies || 0);
 
@@ -1782,6 +1785,23 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                 </div>
               </div>
 
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">إجمالي الشيكات</label>
+                <input
+                  type="number"
+                  value={checksTotal === 0 ? '' : checksTotal}
+                  onChange={(e) => {
+                    // The total goes to the unpaid checks (minus whatever is already paid)
+                    const next = e.target.value === '' ? 0 : parseFloat(e.target.value) || 0;
+                    setChecksTotal(next);
+                    setChecksUnpaid(Math.max(0, next - checksPaid));
+                  }}
+                  onFocus={(e) => e.target.select()}
+                  placeholder="0"
+                  className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-amber-400 text-left font-mono"
+                />
+              </div>
+
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-xs font-medium text-slate-500 mb-1">الشيكات المسددة</label>
@@ -1789,11 +1809,12 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                     type="number"
                     value={checksPaid === 0 ? '' : checksPaid}
                     onChange={(e) => {
-                      // Total of the checks stays the same: what is paid comes out of the unpaid checks
+                      // The total stays as it is: what is paid comes out of the unpaid checks
                       const next = e.target.value === '' ? 0 : parseFloat(e.target.value) || 0;
-                      const delta = next - checksPaid;
+                      const base = checksTotal > 0 ? checksTotal : checksPaid + checksUnpaid; // total not typed yet -> use paid + unpaid
+                      if (checksTotal === 0 && base > 0) setChecksTotal(base);
                       setChecksPaid(next);
-                      setChecksUnpaid((prev) => Math.max(0, prev - delta));
+                      setChecksUnpaid(Math.max(0, base - next));
                     }}
                     onFocus={(e) => e.target.select()}
                     placeholder="0"
@@ -1805,7 +1826,11 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                   <input
                     type="number"
                     value={checksUnpaid === 0 ? '' : checksUnpaid}
-                    onChange={(e) => setChecksUnpaid(e.target.value === '' ? 0 : parseFloat(e.target.value) || 0)}
+                    onChange={(e) => {
+                      const next = e.target.value === '' ? 0 : parseFloat(e.target.value) || 0;
+                      setChecksUnpaid(next);
+                      if (checksTotal === 0) setChecksTotal(checksPaid + next); // no total typed yet: keep it in step
+                    }}
                     onFocus={(e) => e.target.select()}
                     placeholder="0"
                     className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-amber-400 text-left font-mono"
@@ -1813,8 +1838,13 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                 </div>
               </div>
               <p className="text-[10px] text-slate-400 -mt-1">
-                إجمالي الشيكات = المسددة + غير المسددة ({(checksPaid + checksUnpaid).toLocaleString()}). تسجيل مبلغ مسدد بيخصمه تلقائياً من غير المسددة، والحقلين تقدري تعدليهم يدوي.
+                اكتبي الإجمالي وهيروح لـ "غير المسددة"، وأي مبلغ مسدد بيتخصم منها والإجمالي بيفضل زي ما هو. الخانات التلاتة تتعدل يدوي.
               </p>
+              {checksTotal > 0 && checksTotal !== checksPaid + checksUnpaid && (
+                <p className="text-[10px] font-bold text-amber-700 -mt-1">
+                  تنبيه: الإجمالي ({checksTotal.toLocaleString()}) مختلف عن المسددة + غير المسددة ({(checksPaid + checksUnpaid).toLocaleString()}). الحسابات بتعتمد على المسددة وغير المسددة.
+                </p>
+              )}
 
               <div>
                 <label className="block text-xs font-medium text-slate-500 mb-1">التجديد السنوي المستحق</label>
