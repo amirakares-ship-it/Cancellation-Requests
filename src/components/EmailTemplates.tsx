@@ -4,6 +4,7 @@ import {
   Inbox, FileText, CheckCircle2, XCircle, ChevronDown, FlaskConical, Save
 } from 'lucide-react';
 import { formatDateCustom } from '../utils';
+import { buildEmailHtml, signatureToHtml, hasSignature, emptySignature, EmailSignature } from '../emailHtml';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -21,7 +22,7 @@ interface EmailTemplate {
 interface EmailContact { id: string; name: string; emails: string }
 interface EmailLog {
   id: string; sender: string; recipient: string; cc?: string; subject: string; body: string; sentAt: string;
-  requestId?: number; type: string; deliveryStatus?: 'sent' | 'failed'; deliveryError?: string;
+  requestId?: number; requestIds?: number[]; signatureIncluded?: boolean; type: string; deliveryStatus?: 'sent' | 'failed'; deliveryError?: string;
   attachments?: { fileName: string; size: number }[]; sentBy?: string; sentByName?: string;
 }
 
@@ -69,15 +70,53 @@ const VARIABLES: { key: string; label: string; get: (r: any) => string }[] = [
 
 const TOKEN_RE = /\{([^{}\n]+)\}/g;
 
-/** Replace {variables} with the request's values. Unknown / not-yet-resolvable ones are left as they are. */
-const applyVars = (text: string, r: any | null): string =>
-  (text || '').replace(TOKEN_RE, (m, k) => {
+// Variables that look at ALL the selected memberships
+const AGGREGATE_VARIABLES: { key: string; label: string; get: (list: any[]) => string }[] = [
+  { key: 'ارقام_العضويات', label: 'أرقام كل العضويات (بينها -)', get: (l) => l.map((r) => String(r.membershipNumber ?? '')).join(' - ') },
+  { key: 'اسماء_الاعضاء', label: 'أسماء كل الأعضاء', get: (l) => l.map((r) => r.memberName || '').join('، ') },
+  { key: 'عدد_العضويات', label: 'عدد العضويات', get: (l) => String(l.length) },
+];
+
+// A repeated block: its lines are written once per selected membership
+export const MEMBERS_BLOCK_OPEN = '<<لكل_عضوية>>';
+export const MEMBERS_BLOCK_CLOSE = '<</لكل_عضوية>>';
+export const MEMBERS_BLOCK_DEFAULT = `${MEMBERS_BLOCK_OPEN}\nلعضويه رقم / {رقم_العضوية} – بإسم / {اسم_العضو}\n${MEMBERS_BLOCK_CLOSE}`;
+const BLOCK_RE = /<<لكل_عضوية>>\n?([\s\S]*?)<<\/لكل_عضوية>>/g;
+
+const asList = (r: any | any[] | null | undefined): any[] => (Array.isArray(r) ? r : r ? [r] : []);
+
+const resolveForOne = (text: string, r: any): string =>
+  text.replace(TOKEN_RE, (m, k) => {
     const v = VARIABLES.find((x) => x.key === String(k).trim());
-    if (!v || !r) return m;
-    return v.get(r);
+    return v ? v.get(r) : m;
   });
 
-const leftoverTokens = (text: string): string[] => Array.from(new Set(Array.from((text || '').matchAll(TOKEN_RE)).map((m) => m[0])));
+/**
+ * Fill a template for one or several memberships:
+ *  - {variables} of one membership use the FIRST selected one,
+ *  - {ارقام_العضويات} / {اسماء_الاعضاء} / {عدد_العضويات} use all of them,
+ *  - lines between <<لكل_عضوية>> ... <</لكل_عضوية>> are repeated for every membership.
+ * Anything that can't be filled yet (no membership selected) is left as it is.
+ */
+const applyVars = (text: string, input: any | any[] | null): string => {
+  const list = asList(input);
+  let t = text || '';
+  if (list.length === 0) return t;
+  t = t.replace(BLOCK_RE, (_m, inner) => list.map((r) => resolveForOne(String(inner).replace(/\n$/, ''), r)).join('\n'));
+  return t.replace(TOKEN_RE, (m, k) => {
+    const key = String(k).trim();
+    const agg = AGGREGATE_VARIABLES.find((x) => x.key === key);
+    if (agg) return agg.get(list);
+    const v = VARIABLES.find((x) => x.key === key);
+    return v ? v.get(list[0]) : m;
+  });
+};
+
+const leftoverTokens = (text: string): string[] => {
+  const found = new Set<string>(Array.from((text || '').matchAll(TOKEN_RE)).map((m) => m[0]));
+  if ((text || '').includes(MEMBERS_BLOCK_OPEN)) found.add(MEMBERS_BLOCK_OPEN);
+  return Array.from(found);
+};
 
 const splitEmails = (value: string) => value.split(/[,;\n\r،؛]+/).map((v) => v.trim()).filter(Boolean);
 const isValidEmail = (v: string) => /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/.test(v);
@@ -98,7 +137,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
 
   const [tab, setTab] = useState<'compose' | 'sent'>('compose');
   const [templates, setTemplates] = useState<EmailTemplate[]>([]);
-  const [signature, setSignature] = useState('');
+  const [signature, setSignature] = useState<EmailSignature>(emptySignature());
   const [contacts, setContacts] = useState<EmailContact[]>([]);
   const [logs, setLogs] = useState<EmailLog[]>([]);
   const [loadingData, setLoadingData] = useState(true);
@@ -106,7 +145,8 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
 
   // compose state
   const [selectedId, setSelectedId] = useState<string>('');
-  const [req, setReq] = useState<any | null>(request || null);
+  const [reqs, setReqs] = useState<any[]>(request ? [request] : []);
+  const req = reqs[0] || null; // the first selected membership drives the single-membership variables
   const [to, setTo] = useState('');
   const [cc, setCc] = useState('');
   const [subject, setSubject] = useState('');
@@ -136,7 +176,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
       const data = await res.json();
       if (res.ok) {
         setTemplates(data.templates || []);
-        setSignature(data.signature ?? '');
+        setSignature({ ...emptySignature(), ...(data.signature || {}) });
         setContacts(data.contacts || []);
       } else flash('err', data.error || 'تعذر تحميل بيانات المراسلات');
     } catch (e: any) { flash('err', e.message); }
@@ -166,7 +206,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
   const selected = templates.find((t) => t.id === selectedId) || null;
 
   // ---------- loading a template into the compose form ----------
-  const loadTemplate = (t: EmailTemplate | null, r: any | null) => {
+  const loadTemplate = (t: EmailTemplate | null, r: any | any[] | null) => {
     if (!t) return;
     setSelectedId(t.id);
     setTo(applyVars(t.to, r));
@@ -180,17 +220,19 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
 
   const chooseTemplate = (t: EmailTemplate) => {
     if (t.id !== selectedId && !confirmDiscard()) return;
-    loadTemplate(t, req);
+    loadTemplate(t, reqs);
   };
-  const chooseRequest = (r: any | null) => {
+  const changeRequests = (next: any[]) => {
     if (!confirmDiscard()) return;
-    setReq(r);
-    if (selected) loadTemplate(selected, r);
+    setReqs(next);
+    if (selected) loadTemplate(selected, next);
   };
+  const addRequest = (r: any) => { if (!reqs.some((x) => x.id === r.id)) changeRequests([...reqs, r]); };
+  const removeRequest = (id: any) => changeRequests(reqs.filter((x) => x.id !== id));
 
   // first template opens automatically once data is in
   useEffect(() => {
-    if (!selectedId && !dirty && sortedTemplates.length > 0) loadTemplate(sortedTemplates[0], req);
+    if (!selectedId && !dirty && sortedTemplates.length > 0) loadTemplate(sortedTemplates[0], reqs);
     // eslint-disable-next-line
   }, [sortedTemplates.length]);
 
@@ -199,16 +241,16 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
     if (!dirty) return;
     const timer = window.setTimeout(() => {
       try {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify({ selectedId, requestId: req?.id ?? null, to, cc, subject, body, savedAt: Date.now() }));
+        localStorage.setItem(DRAFT_KEY, JSON.stringify({ selectedId, requestIds: reqs.map((r) => r.id), to, cc, subject, body, savedAt: Date.now() }));
       } catch { /* ignore */ }
     }, 600);
     return () => window.clearTimeout(timer);
-  }, [dirty, selectedId, req, to, cc, subject, body]);
+  }, [dirty, selectedId, reqs, to, cc, subject, body]);
 
   const restoreDraft = () => {
     if (!draftBanner) return;
     setSelectedId(draftBanner.selectedId || '');
-    setReq(draftBanner.requestId != null ? requests.find((r) => r.id === draftBanner.requestId) || null : null);
+    setReqs((draftBanner.requestIds || []).map((id: any) => requests.find((r) => r.id === id)).filter(Boolean));
     setTo(draftBanner.to || ''); setCc(draftBanner.cc || '');
     setSubject(draftBanner.subject || ''); setBody(draftBanner.body || '');
     setDirty(true);
@@ -216,10 +258,11 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
   };
   const dropDraft = () => { localStorage.removeItem(DRAFT_KEY); setDraftBanner(null); };
 
-  // ---------- final message ----------
-  const finalBody = useMemo(
-    () => (withSignature && signature.trim() ? `${body.replace(/\s+$/, '')}\n\n${signature.trim()}` : body),
-    [body, signature, withSignature]
+  // ---------- preview (how the mail will look: Calibri 11pt, signature on the left with the logo) ----------
+  const useSignature = withSignature && hasSignature(signature);
+  const previewHtml = useMemo(
+    () => buildEmailHtml(body, useSignature ? signature : null, signature.logo || null),
+    [body, signature, useSignature]
   );
   const leftovers = useMemo(() => leftoverTokens(`${to}\n${cc}\n${subject}\n${body}`), [to, cc, subject, body]);
 
@@ -279,13 +322,15 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
         headers: authHeaders(),
         body: JSON.stringify({
           requestId: req?.id,
+          requestIds: reqs.map((r) => r.id),
           type: selected?.name || 'رسالة',
           templateId: selected?.id,
           plainText: true,
           recipient: toList.join(', '),
           cc: ccList.join(', '),
           subject: subj,
-          body: finalBody,
+          body,
+          withSignature: useSignature,
           attachments: attachments.map((a) => ({ filename: a.name, contentType: a.type, content: a.content })),
         }),
       });
@@ -315,7 +360,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
     flash('ok', isNew ? 'تم إضافة القالب' : 'تم حفظ التعديل');
     // refresh the compose form if the edited template is the open one
     const saved = data.template as EmailTemplate;
-    if (saved && (isNew || saved.id === selectedId) && !dirty) loadTemplate(saved, req);
+    if (saved && (isNew || saved.id === selectedId) && !dirty) loadTemplate(saved, reqs);
     return '';
   };
   const togglePin = async (t: EmailTemplate) => {
@@ -359,9 +404,10 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
     const q = reqQuery.trim().toLowerCase();
     if (!q) return [];
     return requests
+      .filter((r) => !reqs.some((x) => x.id === r.id))
       .filter((r) => [r.membershipNumber, r.memberName, r.id, r.externalId, r.nationalId].some((v) => String(v ?? '').toLowerCase().includes(q)))
       .slice(0, 8);
-  }, [reqQuery, requests]);
+  }, [reqQuery, requests, reqs]);
 
   // ---------- sent log ----------
   const [logQuery, setLogQuery] = useState('');
@@ -371,7 +417,11 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
   const [logTo, setLogTo] = useState('');
   const [logLimit, setLogLimit] = useState(30);
   const logTypes = useMemo(() => Array.from(new Set(logs.map((l) => l.type).filter(Boolean))), [logs]);
-  const memberOf = (l: EmailLog) => requests.find((r) => r.id === l.requestId);
+  const membersOf = (l: EmailLog) => {
+    const ids = l.requestIds && l.requestIds.length ? l.requestIds : l.requestId != null ? [l.requestId] : [];
+    return ids.map((id) => requests.find((r) => r.id === id)).filter(Boolean) as any[];
+  };
+  const memberOf = (l: EmailLog) => membersOf(l)[0];
   const filteredLogs = useMemo(() => {
     const q = logQuery.trim().toLowerCase();
     return logs.filter((l) => {
@@ -381,8 +431,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
       if (logFrom && day < logFrom) return false;
       if (logTo && day > logTo) return false;
       if (q) {
-        const m = memberOf(l);
-        const hay = [l.recipient, l.cc, l.subject, l.body, l.type, m?.memberName, m?.membershipNumber].join(' ').toLowerCase();
+        const hay = [l.recipient, l.cc, l.subject, l.body, l.type, ...membersOf(l).flatMap((m) => [m.memberName, m.membershipNumber])].join(' ').toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -393,7 +442,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
   const reuseLog = (l: EmailLog) => {
     if (!confirmDiscard()) return;
     setSelectedId('');
-    setReq(l.requestId != null ? requests.find((r) => r.id === l.requestId) || null : null);
+    setReqs(membersOf(l));
     setTo(l.recipient || ''); setCc(l.cc || ''); setSubject(l.subject || ''); setBody(l.body || '');
     setDirty(true); setViewLog(null); setTab('compose');
   };
@@ -483,37 +532,40 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
               </div>
             )}
 
-            {/* Request picker */}
+            {/* Request picker: one or several memberships */}
             <div>
-              <label className={labelCls}>الطلب (بيملّا متغيرات القالب)</label>
-              {req ? (
-                <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200">
-                  <div className="text-xs min-w-0">
-                    <span className="font-black text-slate-900">{req.memberName}</span>
-                    <span className="text-slate-500 mx-2 font-mono">{req.membershipNumber}</span>
-                    <span className="text-slate-400">{req.club} • طلب #{req.id}</span>
-                  </div>
-                  <button type="button" onClick={() => chooseRequest(null)} className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer shrink-0">إزالة</button>
-                </div>
-              ) : (
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
-                  <input className={`${fieldCls} pr-9`} placeholder="ابحث برقم العضوية أو الاسم أو رقم الطلب... (أو اتركها فاضية لرسالة عامة)"
-                    value={reqQuery} onChange={(e) => { setReqQuery(e.target.value); setReqOpen(true); }} onFocus={() => setReqOpen(true)} />
-                  {reqOpen && reqMatches.length > 0 && (
-                    <div className="absolute z-20 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-64 overflow-y-auto">
-                      {reqMatches.map((r) => (
-                        <button type="button" key={r.id} onClick={() => { chooseRequest(r); setReqQuery(''); setReqOpen(false); }}
-                          className="w-full text-right px-3 py-2 text-xs hover:bg-amber-50 border-b border-slate-50 last:border-0 cursor-pointer">
-                          <span className="font-black text-slate-900">{r.memberName}</span>
-                          <span className="text-slate-500 mx-2 font-mono">{r.membershipNumber}</span>
-                          <span className="text-slate-400">{r.club} • #{r.id}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
+              <label className={labelCls}>العضويات (بتملّا متغيرات القالب — تقدر تختار أكتر من عضوية)</label>
+              {reqs.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {reqs.map((r, i) => (
+                    <span key={r.id} className="inline-flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[11px]">
+                      <span className="font-black text-slate-900">{r.memberName}</span>
+                      <span className="text-slate-500 font-mono">{r.membershipNumber}</span>
+                      <span className="text-slate-400">{r.club}</span>
+                      {i === 0 && reqs.length > 1 && <span className="text-[9px] font-black bg-amber-100 text-amber-800 rounded px-1">الأساسية</span>}
+                      <button type="button" title="إزالة" onClick={() => removeRequest(r.id)} className="p-0.5 rounded text-rose-500 hover:bg-rose-50 cursor-pointer"><X className="w-3 h-3" /></button>
+                    </span>
+                  ))}
                 </div>
               )}
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
+                <input className={`${fieldCls} pr-9`} placeholder={reqs.length ? 'إضافة عضوية أخرى: رقم العضوية أو الاسم...' : 'ابحثي برقم العضوية أو الاسم أو رقم الطلب... (أو اتركيها فاضية لرسالة عامة)'}
+                  value={reqQuery} onChange={(e) => { setReqQuery(e.target.value); setReqOpen(true); }} onFocus={() => setReqOpen(true)} />
+                {reqOpen && reqMatches.length > 0 && (
+                  <div className="absolute z-20 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-64 overflow-y-auto">
+                    {reqMatches.map((r) => (
+                      <button type="button" key={r.id} onClick={() => { addRequest(r); setReqQuery(''); setReqOpen(false); }}
+                        className="w-full text-right px-3 py-2 text-xs hover:bg-amber-50 border-b border-slate-50 last:border-0 cursor-pointer">
+                        <span className="font-black text-slate-900">{r.memberName}</span>
+                        <span className="text-slate-500 mx-2 font-mono">{r.membershipNumber}</span>
+                        <span className="text-slate-400">{r.club} • #{r.id}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {reqs.length > 1 && <p className="text-[10px] text-slate-400 mt-1">المتغيرات الفردية (زي اسم العضو) بتاخد العضوية الأساسية. قائمة العضويات وأرقامها بتشمل الكل.</p>}
             </div>
 
             {/* To / CC */}
@@ -548,19 +600,21 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
 
             {leftovers.length > 0 && (
               <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-900">
-                {req ? 'متغيرات غير معروفة في النص:' : 'اختار طلب لتتعوض المتغيرات:'} <span className="font-mono" dir="ltr">{leftovers.join('  ')}</span>
+                {req ? 'متغيرات غير معروفة في النص:' : 'اختاري عضوية لتتعوض المتغيرات:'} <span className="font-mono" dir="ltr">{leftovers.join('  ')}</span>
               </div>
             )}
 
-            {/* Signature */}
+            {/* Signature + live preview */}
             <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
               <input type="checkbox" className="accent-amber-500" checked={withSignature} onChange={(e) => setWithSignature(e.target.checked)} />
-              إضافة التوقيع في آخر الرسالة
-              {!signature.trim() && <span className="text-[10px] font-medium text-slate-400">(التوقيع فاضي — اضبطه من زر "التوقيع")</span>}
+              إضافة التوقيع (بيظهر على الشمال بلوجو الشركة)
+              {!hasSignature(signature) && <span className="text-[10px] font-medium text-slate-400">(التوقيع فاضي — اضبطيه من زر "التوقيع")</span>}
             </label>
-            {withSignature && signature.trim() && (
-              <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-[11px] text-slate-600 whitespace-pre-line leading-relaxed">{signature}</div>
-            )}
+
+            <div>
+              <p className="text-[11px] font-bold text-slate-500 mb-1">معاينة الرسالة — Calibri حجم 11</p>
+              <div className="rounded-lg border border-slate-200 bg-white p-4 overflow-x-auto" dangerouslySetInnerHTML={{ __html: previewHtml }} />
+            </div>
 
             {/* Attachments */}
             <div className="space-y-2">
@@ -635,7 +689,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
             ) : (
               <ul className="divide-y divide-slate-100">
                 {filteredLogs.slice(0, logLimit).map((l) => {
-                  const m = memberOf(l);
+                  const ms = membersOf(l);
                   const ok = (l.deliveryStatus || 'sent') === 'sent';
                   return (
                     <li key={l.id}>
@@ -649,7 +703,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
                           <span className="block text-[11px] text-slate-500 truncate mt-0.5" dir="ltr" style={{ textAlign: 'right' }}>إلى: {l.recipient}{l.cc ? `  |  CC: ${l.cc}` : ''}</span>
                           <span className="flex items-center gap-2 mt-1">
                             <span className="text-[10px] font-bold bg-amber-100 text-amber-800 rounded px-1.5 py-0.5">{l.type}</span>
-                            {m && <span className="text-[10px] text-slate-500">{m.memberName} • {m.membershipNumber}</span>}
+                            {ms.length > 0 && <span className="text-[10px] text-slate-500">{ms[0].memberName} • {ms[0].membershipNumber}{ms.length > 1 ? `  (+${ms.length - 1})` : ''}</span>}
                             {Array.isArray(l.attachments) && l.attachments.length > 0 && <span className="text-[10px] text-slate-400 flex items-center gap-0.5"><Paperclip className="w-3 h-3" />{l.attachments.length}</span>}
                           </span>
                         </span>
@@ -672,7 +726,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
       {editor && (
         <TemplateEditor
           template={editor}
-          sampleRequest={req}
+          sampleRequest={reqs}
           onClose={() => setEditor(null)}
           onSave={async (t) => { const err = await saveTemplate(t); if (!err) setEditor(null); return err; }}
           onRestore={editor.defaultKey ? () => restoreOriginal(editor) : undefined}
@@ -686,7 +740,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
             const res = await fetch('/api/email-signature', { method: 'PUT', headers: authHeaders(), body: JSON.stringify({ signature: v }) });
             const data = await res.json();
             if (!res.ok) return data.error || 'تعذر حفظ التوقيع';
-            setSignature(data.signature ?? v); flash('ok', 'تم حفظ التوقيع'); setShowSignature(false); return '';
+            setSignature({ ...emptySignature(), ...(data.signature || v) }); flash('ok', 'تم حفظ التوقيع'); setShowSignature(false); return '';
           }}
         />
       )}
@@ -698,7 +752,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
           authHeaders={authHeaders}
         />
       )}
-      {viewLog && <LogDialog log={viewLog} member={memberOf(viewLog)} onClose={() => setViewLog(null)} onReuse={() => reuseLog(viewLog)} />}
+      {viewLog && <LogDialog log={viewLog} members={membersOf(viewLog)} onClose={() => setViewLog(null)} onReuse={() => reuseLog(viewLog)} />}
     </div>
   );
 }
@@ -729,7 +783,7 @@ function Modal({ title, onClose, children, wide = false }: { title: string; onCl
 // Template editor (add / edit)
 // ---------------------------------------------------------------------------
 function TemplateEditor({ template, sampleRequest, onClose, onSave, onRestore }: {
-  template: EmailTemplate; sampleRequest: any | null; onClose: () => void;
+  template: EmailTemplate; sampleRequest: any[]; onClose: () => void;
   onSave: (t: EmailTemplate) => Promise<string>; onRestore?: () => Promise<string>;
 }) {
   const [t, setT] = useState<EmailTemplate>({ ...template });
@@ -750,6 +804,15 @@ function TemplateEditor({ template, sampleRequest, onClose, onSave, onRestore }:
     const end = el?.selectionEnd ?? cur.length;
     set(field, cur.slice(0, start) + token + cur.slice(end));
     window.setTimeout(() => { if (el) { el.focus(); const pos = start + token.length; el.setSelectionRange(pos, pos); } }, 0);
+  };
+  // lines between the two markers are repeated for every selected membership
+  const insertMembersBlock = () => {
+    const el = focusRef.current.field === 'body' ? focusRef.current.el : null;
+    const cur = String(t.body ?? '');
+    const start = el?.selectionStart ?? cur.length;
+    const end = el?.selectionEnd ?? cur.length;
+    const lead = start > 0 && cur[start - 1] !== '\n' ? '\n' : '';
+    set('body', cur.slice(0, start) + lead + MEMBERS_BLOCK_DEFAULT + '\n' + cur.slice(end));
   };
   const track = (field: 'to' | 'cc' | 'subject' | 'body') => ({
     onFocus: (e: React.FocusEvent<any>) => { focusRef.current = { field, el: e.target }; },
@@ -791,8 +854,12 @@ function TemplateEditor({ template, sampleRequest, onClose, onSave, onRestore }:
 
         <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
           <p className="text-[11px] font-black text-slate-700 mb-2">متغيرات — اضغط على المتغير لإدراجه في الخانة اللي كنت واقف فيها</p>
+          <button type="button" onClick={insertMembersBlock}
+            className="mb-2 px-2.5 py-1.5 rounded-lg bg-amber-100 border border-amber-300 text-[11px] font-black text-amber-900 hover:bg-amber-200 cursor-pointer">
+            + إدراج سطر متكرر لكل عضوية (للإيميل اللي فيه أكتر من عضوية)
+          </button>
           <div className="flex flex-wrap gap-1.5">
-            {VARIABLES.map((v) => (
+            {[...VARIABLES, ...AGGREGATE_VARIABLES].map((v) => (
               <button type="button" key={v.key} onClick={() => insertVar(v.key)} title={`{${v.key}}`}
                 className="px-2 py-1 rounded-md bg-white border border-slate-200 hover:border-amber-300 hover:bg-amber-50 text-[10px] font-bold text-slate-700 cursor-pointer">{v.label}</button>
             ))}
@@ -804,13 +871,13 @@ function TemplateEditor({ template, sampleRequest, onClose, onSave, onRestore }:
             <input type="checkbox" className="accent-amber-500" checked={!!t.pinned} onChange={(e) => set('pinned', e.target.checked)} /> تثبيت في أول القايمة
           </label>
           <button type="button" onClick={() => setPreview(!preview)} className="text-[11px] font-bold text-amber-700 hover:underline cursor-pointer">
-            {preview ? 'إخفاء المعاينة' : sampleRequest ? `معاينة بطلب ${sampleRequest.membershipNumber}` : 'معاينة'}
+            {preview ? 'إخفاء المعاينة' : sampleRequest.length ? `معاينة بـ ${sampleRequest.length} عضوية` : 'معاينة'}
           </button>
         </div>
 
         {preview && (
           <div className="rounded-xl border border-slate-200 bg-white p-3 text-xs space-y-1.5">
-            {!sampleRequest && <p className="text-[11px] text-amber-700 font-bold">اختار طلب في صفحة الكتابة عشان المتغيرات تتعوض في المعاينة.</p>}
+            {sampleRequest.length === 0 && <p className="text-[11px] text-amber-700 font-bold">اختار عضوية (أو أكتر) في صفحة الكتابة عشان المتغيرات تتعوض في المعاينة.</p>}
             <p><span className="font-black text-slate-500">إلى:</span> <span className="font-mono" dir="ltr">{applyVars(t.to, sampleRequest)}</span></p>
             <p><span className="font-black text-slate-500">الموضوع:</span> {applyVars(t.subject, sampleRequest)}</p>
             <pre className="whitespace-pre-wrap font-sans leading-relaxed text-slate-800 pt-1 border-t border-slate-100">{applyVars(t.body, sampleRequest)}</pre>
@@ -838,17 +905,75 @@ function TemplateEditor({ template, sampleRequest, onClose, onSave, onRestore }:
 }
 
 // ---------------------------------------------------------------------------
-// Signature (one for the whole system)
+// Signature (one for the whole system): laid out like the Outlook sample, logo on the left
 // ---------------------------------------------------------------------------
-function SignatureDialog({ value, onClose, onSave }: { value: string; onClose: () => void; onSave: (v: string) => Promise<string> }) {
-  const [v, setV] = useState(value);
+function SignatureDialog({ value, onClose, onSave }: { value: EmailSignature; onClose: () => void; onSave: (v: EmailSignature) => Promise<string> }) {
+  const [v, setV] = useState<EmailSignature>({ ...emptySignature(), ...value });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const set = (k: keyof EmailSignature, val: any) => setV((p) => ({ ...p, [k]: val }));
+
+  const pickLogo = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    if (!/^image\/(png|jpe?g|gif)$/.test(f.type)) { setErr('اللوجو لازم يكون PNG أو JPG أو GIF'); return; }
+    if (f.size > 500 * 1024) { setErr('حجم اللوجو لازم يكون أقل من 500 كيلوبايت'); return; }
+    const reader = new FileReader();
+    reader.onload = () => { set('logo', String(reader.result || '')); setErr(''); };
+    reader.readAsDataURL(f);
+  };
+
+  const input = (label: string, k: keyof EmailSignature, ph = '', ltr = true) => (
+    <div>
+      <label className={labelCls}>{label}</label>
+      <input className={`${fieldCls} ${ltr ? 'text-left' : ''}`} dir={ltr ? 'ltr' : 'rtl'} placeholder={ph} value={String(v[k] ?? '')} onChange={(e) => set(k, e.target.value)} />
+    </div>
+  );
+
   return (
-    <Modal title="توقيع الرسائل" onClose={onClose}>
-      <div className="space-y-3">
-        <p className="text-[11px] text-slate-500 leading-relaxed">التوقيع واحد لكل الرسائل، وبيتضاف في آخرها لو علّمت "إضافة التوقيع".</p>
-        <textarea rows={7} className={`${fieldCls} leading-relaxed`} value={v} onChange={(e) => setV(e.target.value)} placeholder={'الاسم\nالوظيفة\nتليفون: ...'} />
+    <Modal title="توقيع الرسائل" onClose={onClose} wide>
+      <div className="space-y-4">
+        <p className="text-[11px] text-slate-500 leading-relaxed">التوقيع واحد لكل الرسائل، وبيتحط على الشمال في آخر الرسالة بلوجو الشركة زي إيميل Outlook.</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {input('السطر الأول', 'greeting', 'Best regards,')}
+          {input('الاسم', 'name', 'Amira Ramzy')}
+          {input('الوظيفة', 'title', 'Management Assistant, Memberships')}
+          {input('العنوان', 'address', '4th District, Zahraa El Maadi, Cairo, Egypt.')}
+          {input('الموبايل (M)', 'mobile', '+2012 87246958')}
+          {input('Ext', 'ext', '1127')}
+          {input('البريد', 'email', 'name@wadidegla.com')}
+          {input('الموقع', 'website', 'www.wadidegla.com')}
+        </div>
+        <div>
+          <label className={labelCls}>سطور إضافية (اختياري)</label>
+          <textarea rows={2} className={`${fieldCls} text-left`} dir="ltr" value={v.extra} onChange={(e) => set('extra', e.target.value)} />
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+          <p className="text-[11px] font-black text-slate-700">لوجو الشركة</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs rounded-lg cursor-pointer">
+              <Paperclip className="h-3.5 w-3.5 text-amber-500" /> {v.logo ? 'تغيير اللوجو' : 'رفع لوجو'}
+              <input type="file" accept="image/png,image/jpeg,image/gif" className="hidden" onChange={pickLogo} />
+            </label>
+            {v.logo && <button type="button" onClick={() => set('logo', '')} className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer">إزالة اللوجو</button>}
+            {v.logo && (
+              <label className="flex items-center gap-2 text-[11px] font-bold text-slate-600">
+                العرض
+                <input type="range" min={60} max={300} value={v.logoWidth} onChange={(e) => set('logoWidth', Number(e.target.value))} />
+                <span className="font-mono">{v.logoWidth}px</span>
+              </label>
+            )}
+          </div>
+          <p className="text-[10px] text-slate-400">PNG أو JPG أو GIF، أقل من 500 كيلوبايت. يفضل صورة بخلفية بيضاء أو شفافة.</p>
+        </div>
+
+        <div>
+          <p className="text-[11px] font-bold text-slate-500 mb-1">معاينة</p>
+          <div className="rounded-lg border border-slate-200 bg-white p-4 overflow-x-auto" dangerouslySetInnerHTML={{ __html: signatureToHtml(v, v.logo || null) }} />
+        </div>
+
         {err && <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">{err}</div>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer">إلغاء</button>
@@ -928,7 +1053,7 @@ function ContactsDialog({ contacts, onClose, onChange, authHeaders }: {
 // ---------------------------------------------------------------------------
 // Sent message viewer
 // ---------------------------------------------------------------------------
-function LogDialog({ log, member, onClose, onReuse }: { log: EmailLog; member?: any; onClose: () => void; onReuse: () => void }) {
+function LogDialog({ log, members, onClose, onReuse }: { log: EmailLog; members: any[]; onClose: () => void; onReuse: () => void }) {
   const ok = (log.deliveryStatus || 'sent') === 'sent';
   const row = (k: string, v: React.ReactNode) => (
     <div className="flex gap-3 text-xs py-1.5 border-b border-slate-50">
@@ -950,7 +1075,8 @@ function LogDialog({ log, member, onClose, onReuse }: { log: EmailLog; member?: 
           {row('أرسلها', log.sentByName || log.sentBy || '—')}
           {row('إلى', <span dir="ltr" className="font-mono">{log.recipient}</span>)}
           {log.cc && row('CC', <span dir="ltr" className="font-mono">{log.cc}</span>)}
-          {member && row('العضو', `${member.memberName} — ${member.membershipNumber} (${member.club})`)}
+          {members.length > 0 && row(members.length > 1 ? 'العضويات' : 'العضو', members.map((m) => `${m.memberName} — ${m.membershipNumber} (${m.club})`).join(' | '))}
+          {log.signatureIncluded && row('التوقيع', 'تم إضافة التوقيع')}
           {row('الموضوع', <span className="font-black">{log.subject}</span>)}
           {Array.isArray(log.attachments) && log.attachments.length > 0 &&
             row('المرفقات', log.attachments.map((a) => `${a.fileName} (${formatSize(a.size)})`).join('، '))}
