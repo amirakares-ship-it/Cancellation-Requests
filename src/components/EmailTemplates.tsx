@@ -57,9 +57,12 @@ const VARIABLES: { key: string; label: string; get: (r: any) => string }[] = [
     get: (r) => {
       const d = r.abkDebtDifference;
       if (typeof d !== 'number') return '';
-      return d >= 0
-        ? `يحق للعميل استرداد فائض تمويلي قدره (+${d.toLocaleString('en-US')} ج.م) مضاف للشيك البنكي المعتمد.`
-        : `يتوجب على المشترك سداد مديونية فرق تمويلي مباشرة في البنك وقدرها (${Math.abs(d).toLocaleString('en-US')} ج.م) وإحضار إيصال السداد البنكي قبل تسليم شيك الإلغاء.`;
+      // abkDebtDifference = bank debt - refund. Positive: the debt is more than the refund (client pays the shortfall);
+      // negative: the refund is more than the debt (the rest goes back to the client). Same meaning as the settlement statement.
+      if (d === 0) return 'لا يوجد فرق مديونية (مطابق تماماً).';
+      return d > 0
+        ? `يتوجب على المشترك سداد مديونية فرق تمويلي مباشرة في البنك وقدرها (${d.toLocaleString('en-US')} ج.م) وإحضار إيصال السداد البنكي قبل تسليم شيك الإلغاء.`
+        : `يحق للعميل استرداد فائض تمويلي قدره (${Math.abs(d).toLocaleString('en-US')} ج.م) بعد سداد مديونية البنك.`;
     },
   },
   { key: 'الحالة', label: 'حالة الطلب', get: (r) => r.status || '' },
@@ -216,7 +219,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
     setDirty(false);
   };
 
-  const confirmDiscard = () => !dirty || window.confirm('فيه تعديلات في الرسالة الحالية هتضيع لو غيّرت القالب أو الطلب. تكمّل؟');
+  const confirmDiscard = () => !dirty || window.confirm('فيه تعديلات في الرسالة الحالية هتضيع لو غيّرتي القالب أو الطلب. تكمّلي؟');
 
   const chooseTemplate = (t: EmailTemplate) => {
     if (t.id !== selectedId && !confirmDiscard()) return;
@@ -286,7 +289,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
     try {
       const added = await Promise.all(picked.map(async (f) => ({ name: f.name, size: f.size, type: f.type || 'application/octet-stream', content: await readFileAsBase64(f) })));
       setAttachments((p) => [...p, ...added]);
-    } catch { setAttachError('تعذر قراءة أحد الملفات، جرب تانى.'); }
+    } catch { setAttachError('تعذر قراءة أحد الملفات، جربي تاني.'); }
   };
 
   // ---------- contacts picker ----------
@@ -302,7 +305,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
     let toAddr = to; let ccAddr = cc; let subj = subject;
     if (opts.test) {
       const saved = localStorage.getItem('email_test_addr') || '';
-      const addr = window.prompt('اكتب بريدك لإرسال نسخة تجريبية له:', saved);
+      const addr = window.prompt('اكتبي بريدك لإرسال نسخة تجريبية له:', saved);
       if (!addr) return;
       if (!isValidEmail(addr.trim())) { flash('err', 'عنوان البريد غير صحيح'); return; }
       localStorage.setItem('email_test_addr', addr.trim());
@@ -313,7 +316,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
     const bad = [...toList, ...ccList].filter((a) => !isValidEmail(a));
     if (toList.length === 0 || bad.length) { flash('err', `عناوين بريد غير صحيحة: ${bad.join('، ') || 'مفيش عنوان في خانة إلى'}`); return; }
     if (!opts.test && leftovers.length > 0 &&
-      !window.confirm(`لسه فيه متغيرات ما اتعوّضتش: ${leftovers.join(' ')}\nتبعت الرسالة كده؟`)) return;
+      !window.confirm(`لسه فيه متغيرات ما اتعوّضتش: ${leftovers.join(' ')}\nتبعتي الرسالة كده؟`)) return;
 
     setSending(true);
     try {
@@ -456,7 +459,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-black text-slate-900 flex items-center gap-2"><Mail className="w-5 h-5 text-amber-500" /> مركز المراسلات</h2>
-          <p className="text-[11px] text-slate-500 mt-0.5">أنشئ قوالب بريد بنصك وتوقيعك، واختار الطلب وأرسل.</p>
+          <p className="text-[11px] text-slate-500 mt-0.5">أنشئي قوالب بريد بنصك وتوقيعك، واختاري الطلب وأرسلي.</p>
         </div>
         <div className="flex items-center gap-1 bg-slate-100 rounded-xl p-1">
           <button type="button" onClick={() => setTab('compose')}
@@ -534,7 +537,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
 
             {/* Request picker: one or several memberships */}
             <div>
-              <label className={labelCls}>العضويات (بتملّا متغيرات القالب — تقدر تختار أكتر من عضوية)</label>
+              <label className={labelCls}>العضويات (بتملّا متغيرات القالب — تقدري تختاري أكتر من عضوية)</label>
               {reqs.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 mb-2">
                   {reqs.map((r, i) => (
@@ -853,7 +856,7 @@ function TemplateEditor({ template, sampleRequest, onClose, onSave, onRestore }:
         </div>
 
         <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-          <p className="text-[11px] font-black text-slate-700 mb-2">متغيرات — اضغط على المتغير لإدراجه في الخانة اللي كنت واقف فيها</p>
+          <p className="text-[11px] font-black text-slate-700 mb-2">متغيرات — اضغطي على المتغير لإدراجه في الخانة اللي كنتي واقفة فيها</p>
           <button type="button" onClick={insertMembersBlock}
             className="mb-2 px-2.5 py-1.5 rounded-lg bg-amber-100 border border-amber-300 text-[11px] font-black text-amber-900 hover:bg-amber-200 cursor-pointer">
             + إدراج سطر متكرر لكل عضوية (للإيميل اللي فيه أكتر من عضوية)
@@ -877,7 +880,7 @@ function TemplateEditor({ template, sampleRequest, onClose, onSave, onRestore }:
 
         {preview && (
           <div className="rounded-xl border border-slate-200 bg-white p-3 text-xs space-y-1.5">
-            {sampleRequest.length === 0 && <p className="text-[11px] text-amber-700 font-bold">اختار عضوية (أو أكتر) في صفحة الكتابة عشان المتغيرات تتعوض في المعاينة.</p>}
+            {sampleRequest.length === 0 && <p className="text-[11px] text-amber-700 font-bold">اختاري عضوية (أو أكتر) في صفحة الكتابة عشان المتغيرات تتعوض في المعاينة.</p>}
             <p><span className="font-black text-slate-500">إلى:</span> <span className="font-mono" dir="ltr">{applyVars(t.to, sampleRequest)}</span></p>
             <p><span className="font-black text-slate-500">الموضوع:</span> {applyVars(t.subject, sampleRequest)}</p>
             <pre className="whitespace-pre-wrap font-sans leading-relaxed text-slate-800 pt-1 border-t border-slate-100">{applyVars(t.body, sampleRequest)}</pre>
@@ -1014,7 +1017,7 @@ function ContactsDialog({ contacts, onClose, onChange, authHeaders }: {
   return (
     <Modal title="جهات الاتصال" onClose={onClose}>
       <div className="space-y-3">
-        <p className="text-[11px] text-slate-500">مجموعات بريد جاهزة (مثل: المالية، Data Admin) تختارها بدل ما تكتب العناوين كل مرة.</p>
+        <p className="text-[11px] text-slate-500">مجموعات بريد جاهزة (مثل: المالية، Data Admin) تختاريها بدل ما تكتبي العناوين كل مرة.</p>
         {contacts.length === 0 && !editing && <p className="text-center text-xs text-slate-400 py-4">لا توجد جهات اتصال</p>}
         <ul className="divide-y divide-slate-100 border border-slate-100 rounded-xl">
           {contacts.map((c) => (
