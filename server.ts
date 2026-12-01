@@ -6,6 +6,8 @@ import nodemailer from "nodemailer";
 import { sqlDb, pool, ensureTablesExist } from "./src/db/index.js";
 import { appData } from "./src/db/schema.js";
 import { eq } from "drizzle-orm";
+import { buildEmailHtml, signatureToText, emptySignature, type EmailSignature } from "./src/emailHtml.js";
+import { DEFAULT_SIGNATURE } from "./src/emailDefaults.js";
 
 // Safety handlers to prevent server crashes from unhandled network errors (e.g. unreachable external DB)
 process.on("uncaughtException", (err) => {
@@ -545,9 +547,26 @@ let dbLoadPromise: Promise<void> | null = null;
 // (and block saving) until the next successful load. Returns false when the
 // refresh could not be done, true otherwise.
 // --- Email center defaults (declared before loadDb, which seeds them on startup) ---
-const DEFAULT_EMAIL_SIGNATURE = "إدارة مراجعة تسوية العضويات المركزية\nوادي دجلة";
+// One signature for the whole system (structured, so it can be laid out like the Outlook sample)
+const DEFAULT_EMAIL_SIGNATURE: EmailSignature = { ...DEFAULT_SIGNATURE };
 
 const DEFAULT_EMAIL_TEMPLATES: any[] = [
+  {
+    defaultKey: "cancel_memo",
+    name: "إرسال مذكرة الإلغاء (عدة عضويات)",
+    to: "",
+    cc: "",
+    subject: "Cancelled Memberships {ارقام_العضويات}",
+    body:
+      "السادة الافاضل\n" +
+      "تحية طيبة وبعد،\n\n" +
+      "مرفق الى سيادتكم مذكرة الإلغاء\n\n" +
+      "<<لكل_عضوية>>\n" +
+      "لعضويه رقم / {رقم_العضوية} – بإسم / {اسم_العضو}\n" +
+      "<</لكل_عضوية>>\n\n" +
+      "برجاء عمل اللازم بسيستم العضويات وسيستم البوابات وإرفاق مذكرة الإلغاء بالملف الخاص بكل عضوية\n\n" +
+      "ولكم منا جزيل الشكر،",
+  },
   {
     defaultKey: "club",
     name: "إشعار الفرع (التحصيل الورقي)",
@@ -727,8 +746,21 @@ async function loadDb(opts?: { keepCurrentOnFailure?: boolean }): Promise<boolea
     if (!db.cancellationSettlementBatches || !Array.isArray(db.cancellationSettlementBatches)) db.cancellationSettlementBatches = [];
     if (!db.emailLogs || !Array.isArray(db.emailLogs)) db.emailLogs = DEFAULT_DB.emailLogs;
     // Email center: seeded once (a template the admin deletes is NOT brought back automatically)
-    if (!Array.isArray(db.emailTemplates)) db.emailTemplates = DEFAULT_EMAIL_TEMPLATES.map((d) => makeEmailTemplate(d));
-    if (typeof db.emailSignature !== "string") db.emailSignature = DEFAULT_EMAIL_SIGNATURE;
+    if (!Array.isArray(db.emailTemplates)) {
+      db.emailTemplates = DEFAULT_EMAIL_TEMPLATES.map((d) => makeEmailTemplate(d));
+      db.emailTemplatesSeedVersion = 2;
+    } else if ((db.emailTemplatesSeedVersion || 1) < 2) {
+      // v2 adds the multi-membership memo template, once
+      const d = DEFAULT_EMAIL_TEMPLATES.find((x) => x.defaultKey === "cancel_memo");
+      if (d && !db.emailTemplates.some((x: any) => x.defaultKey === "cancel_memo")) db.emailTemplates.push(makeEmailTemplate(d));
+      db.emailTemplatesSeedVersion = 2;
+    }
+    if (typeof db.emailSignature === "string" || !db.emailSignature || typeof db.emailSignature !== "object") {
+      // an older text-only signature is kept as extra lines under the details
+      const old = typeof db.emailSignature === "string" ? db.emailSignature.trim() : "";
+      const wasMine = old === "إدارة مراجعة تسوية العضويات المركزية\nوادي دجلة";
+      db.emailSignature = { ...DEFAULT_EMAIL_SIGNATURE, extra: old && !wasMine ? old : "" };
+    }
     if (!Array.isArray(db.emailContacts)) db.emailContacts = [];
     if (!db.smtpSettings) db.smtpSettings = DEFAULT_DB.smtpSettings;
     if (!db.formulas) {
@@ -3737,7 +3769,7 @@ app.get("/api/email-center", requireAuth, (req, res) => {
   if (!requireAdminForEmail(req, res)) return;
   res.json({
     templates: db.emailTemplates || [],
-    signature: db.emailSignature ?? DEFAULT_EMAIL_SIGNATURE,
+    signature: db.emailSignature || DEFAULT_EMAIL_SIGNATURE,
     contacts: db.emailContacts || [],
   });
 });
@@ -3810,7 +3842,31 @@ app.post("/api/email-templates/restore-defaults", requireAuth, async (req, res) 
 app.put("/api/email-signature", requireAuth, async (req, res) => {
   const user = requireAdminForEmail(req, res);
   if (!user) return;
-  db.emailSignature = String(req.body?.signature ?? "");
+  const b = req.body?.signature || {};
+  const str = (v: any, max = 300) => String(v ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, max);
+  const sig: EmailSignature = {
+    ...emptySignature(),
+    greeting: str(b.greeting, 100),
+    name: str(b.name, 150),
+    title: str(b.title, 200),
+    address: str(b.address, 300),
+    mobile: str(b.mobile, 60),
+    ext: str(b.ext, 30),
+    email: str(b.email, 150),
+    website: str(b.website, 200),
+    extra: String(b.extra ?? "").slice(0, 1000),
+    logo: "",
+    logoWidth: Math.max(40, Math.min(400, Number(b.logoWidth) || 150)),
+  };
+  if (b.logo) {
+    const logo = String(b.logo);
+    if (!/^data:image\/(png|jpe?g|gif);base64,[A-Za-z0-9+/=]+$/.test(logo)) {
+      return res.status(400).json({ error: "صيغة اللوجو غير مدعومة (PNG أو JPG أو GIF فقط)" });
+    }
+    if (logo.length > 700_000) return res.status(400).json({ error: "حجم اللوجو كبير، اختاري صورة أقل من 500 كيلوبايت" });
+    sig.logo = logo;
+  }
+  db.emailSignature = sig;
   await saveDb();
   logAudit(user.username, user.name, user.role, "تعديل توقيع البريد", "تم تعديل توقيع رسائل البريد الإلكتروني");
   res.json({ success: true, signature: db.emailSignature });
@@ -3885,7 +3941,7 @@ const EMAIL_MAX_TOTAL_ATTACHMENT_BYTES = 20 * 1024 * 1024; // 20 MB decoded
 
 app.post("/api/emails/send", requireAuth, async (req, res) => {
   const user = (req as any).user;
-  const { requestId, type, recipient, cc, subject, body, attachments, plainText, templateId } = req.body;
+  const { requestId, requestIds, type, recipient, cc, subject, body, attachments, plainText, templateId, withSignature } = req.body;
 
   // "To" may hold several addresses separated by commas; "CC" is optional.
   const to = parseEmailList(recipient);
@@ -3949,12 +4005,23 @@ app.post("/api/emails/send", requireAuth, async (req, res) => {
     sentBy: user.username,
     sentByName: user.name,
     ...(templateId ? { templateId } : {}),
+    ...(withSignature ? { signatureIncluded: true } : {}),
+    ...(Array.isArray(requestIds) ? { requestIds: requestIds.map((n: any) => Number(n)).filter((n: number) => Number.isFinite(n)).slice(0, 200) } : {}),
   };
   if (ccParsed.list.length > 0) newEmail.cc = ccParsed.list.join(", ");
   if (mailAttachments.length > 0) {
     // Only names and sizes are kept in the log, never the file contents.
     newEmail.attachments = mailAttachments.map((a) => ({ fileName: a.filename, size: a.content.length }));
   }
+
+  // Signature (one for the whole system); the logo travels inside the mail so Outlook shows it
+  const sigForMail: EmailSignature | null = plainText && withSignature && db.emailSignature && typeof db.emailSignature === "object" ? db.emailSignature : null;
+  let logoAttachment: any = null;
+  if (sigForMail?.logo) {
+    const m = /^data:(image\/(?:png|jpe?g|gif));base64,(.+)$/.exec(sigForMail.logo);
+    if (m) logoAttachment = { filename: m[1] === "image/png" ? "logo.png" : m[1] === "image/gif" ? "logo.gif" : "logo.jpg", content: Buffer.from(m[2], "base64"), contentType: m[1], cid: "signature-logo", contentDisposition: "inline" };
+  }
+  const allMailAttachments: any[] = [...mailAttachments, ...(logoAttachment ? [logoAttachment] : [])];
 
   const transporter = getMailer();
   if (!transporter) {
@@ -3973,14 +4040,14 @@ app.post("/api/emails/send", requireAuth, async (req, res) => {
       to: to.list.join(", "),
       ...(ccParsed.list.length > 0 ? { cc: ccParsed.list.join(", ") } : {}),
       subject,
-      // Plain-text bodies (the email center) keep their line breaks and read right-to-left
+      // Plain-text bodies (the email center): Calibri 11pt, right-to-left lines, signature on the left with the logo
       ...(plainText
         ? {
-            text: String(body),
-            html: `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:1.8;text-align:right">${escapeHtml(String(body)).replace(/\r?\n/g, "<br>")}</div>`,
+            text: String(body) + (sigForMail ? "\n\n" + signatureToText(sigForMail) : ""),
+            html: buildEmailHtml(String(body), sigForMail, logoAttachment ? "cid:signature-logo" : null),
           }
         : { html: body }),
-      ...(mailAttachments.length > 0 ? { attachments: mailAttachments } : {}),
+      ...(allMailAttachments.length > 0 ? { attachments: allMailAttachments } : {}),
     });
     newEmail.deliveryStatus = "sent";
   } catch (err: any) {
