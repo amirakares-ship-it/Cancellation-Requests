@@ -1907,7 +1907,14 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
             if (formIsCompany) {
               formRefundAmountDisplay = debtABKCompanies > 0 ? `${debtABKCompanies.toLocaleString()} ج.م` : 'في انتظار المديونية';
             } else if (formIsABK) {
-              formRefundAmountDisplay = debtABKCompanies > 0 ? `${debtABKCompanies.toLocaleString()} ج.م` : 'في انتظار المديونية';
+              // Same rule as the settlement statement: refund = subscription - deductions,
+              // and if that is MORE than the bank debt, only the bank debt is refunded (to the bank).
+              const abkBaseRefund = Math.max(0, liveCalcs.subscriptionValue - liveCalcs.discountAmount);
+              const abkRefund = typeof liveCalcs.refundAmount === 'number' ? liveCalcs.refundAmount : abkBaseRefund;
+              formRefundAmountDisplay = `${abkRefund.toLocaleString()} ج.م`;
+              if (debtABKCompanies > 0 && abkBaseRefund > debtABKCompanies && abkRefund === debtABKCompanies) {
+                formRefundAmountDisplay += ' (مديونية البنك فقط)';
+              }
             } else if (formIsChecks) {
               // Follows the checks refund formula saved in the Formulas page
               // (same value as the memo, statement and requests list).
@@ -1952,7 +1959,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
 
                         const refundAmountNum = parseFloat(formRefundAmountDisplay.replace(/[^0-9.]/g, ''));
             const refundToClientNum = parseFloat(formRefundToClientDisplay.replace(/[^0-9.]/g, ''));
-            const showRefundToClientBox = isNaN(refundAmountNum) || isNaN(refundToClientNum) || Math.abs(refundAmountNum - refundToClientNum) > 0.01;
+            const showRefundToClientBox = !formIsABK && (isNaN(refundAmountNum) || isNaN(refundToClientNum) || Math.abs(refundAmountNum - refundToClientNum) > 0.01);
 
             
 
@@ -2062,7 +2069,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                     {/* مبلغ الاسترداد / مديونية الجهة الممولة */}
                     <div className="bg-amber-400/10 border border-amber-400/20 p-3 rounded-xl">
                       <div className="text-[10px] text-amber-300/80 font-bold mb-0.5">
-                        {formIsCompany ? 'مديونية الشركة / الجهة الممولة:' : formIsABK ? 'مبلغ الاسترداد لـ ABK:' : 'مبلغ الاسترداد الإجمالي (قيمة الشيك الصافي):'}
+                        {formIsCompany ? 'مديونية الشركة / الجهة الممولة:' : formIsABK ? 'مبلغ الاسترداد (المسترد للبنك):' : 'مبلغ الاسترداد الإجمالي (قيمة الشيك الصافي):'}
                       </div>
                       <div className="text-base font-black text-amber-400 font-mono">
                         {formRefundAmountDisplay}
@@ -2085,11 +2092,15 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                     {formIsABK && liveCalcs.abkDebtDifference !== 'Not Required' && (
                       <div className="bg-blue-500/10 border border-blue-500/20 p-2.5 rounded-xl flex justify-between items-center text-xs">
                         <span className="text-blue-300 font-bold text-[11px]">فرق مديونية ABK:</span>
-                        <span className="font-mono font-bold text-blue-400">
+                        <span className="font-mono font-bold text-blue-400 text-left">
                           {typeof liveCalcs.abkDebtDifference === 'number'
-                            ? (liveCalcs.abkDebtDifference >= 0 
-                              ? `لصالح العميل (+${liveCalcs.abkDebtDifference.toLocaleString()} ج.م)` 
-                              : `على العميل سداده للبنك (${liveCalcs.abkDebtDifference.toLocaleString()} ج.م)`)
+                            ? (liveCalcs.abkDebtDifference > 0
+                              // debt is MORE than the refund: the shortfall has to be deposited to the member's ABK account
+                              ? `يرجى ايداع المبلغ بحساب العضو ببنك ABK (+${liveCalcs.abkDebtDifference.toLocaleString()} ج.م)`
+                              : liveCalcs.abkDebtDifference < 0
+                                // refund is MORE than the debt: the rest goes back to the client
+                                ? `مبلغ رد للعميل (${Math.abs(liveCalcs.abkDebtDifference).toLocaleString()} ج.م)`
+                                : '0 ج.م (مطابق تماماً)')
                             : liveCalcs.abkDebtDifference}
                         </span>
                       </div>
