@@ -16,7 +16,7 @@ const isValidEmail = (v: string) => /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+
 /** '' when everything is fine, otherwise a message naming the wrong addresses. */
 export const emailListError = (value: string, required: boolean): string => {
   const list = parseEmails(value);
-  if (required && list.length === 0) return 'أدخلي إيميل واحد على الأقل في خانة إلى';
+  if (required && list.length === 0) return 'أدخل إيميل واحد على الأقل في خانة إلى';
   const bad = list.filter((a) => !isValidEmail(a));
   return bad.length ? `عناوين غير صحيحة: ${bad.join('، ')}` : '';
 };
@@ -99,7 +99,7 @@ export function ApproveSendDialog({ title, memberLine, recipient, busy, onConfir
         <h4 className="text-sm font-black text-slate-900">{title}</h4>
         <p className="text-xs text-slate-500">{memberLine}</p>
         <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-900">
-          الإيميل مش بيتبعت غير لما تضغطي "قبول وإرسال". لو رفضتي الطلب مفيش أي إيميل بيتبعت.
+          الإيميل مش بيتبعت غير لما تضغط "قبول وإرسال"
         </div>
         <div>
           <label className="block text-[11px] font-bold text-slate-500 mb-1">إلى — أكتر من إيميل بفاصلة</label>
