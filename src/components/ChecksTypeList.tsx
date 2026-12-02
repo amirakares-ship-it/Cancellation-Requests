@@ -106,7 +106,7 @@ export default function ChecksTypeList({ user, authToken, checkType, onDataChang
         const parsedRows = parseReadyChecksWorkbook(data);
 
         if (parsedRows.length === 0) {
-          setMessage({ type: 'error', text: 'ملف الإكسل لا يحتوي على بيانات صحيحة. تأكدي من وجود عمود "رقم العميل" على الأقل.' });
+          setMessage({ type: 'error', text: 'ملف الإكسل لا يحتوي على بيانات صحيحة. تأكد من وجود عمود "رقم العميل" على الأقل.' });
           return;
         }
 
@@ -318,7 +318,7 @@ export default function ChecksTypeList({ user, authToken, checkType, onDataChang
           <div>
             <p className="text-xs text-slate-400 mt-0.5">
               {isAdmin
-                ? 'ارفعي شيت الشيكات وهيترابط تلقائيًا بالطلبات عن طريق رقم العميل.'
+                ? 'ارفع شيت الشيكات وهيترابط تلقائيًا بالطلبات عن طريق رقم العميل.'
                 : 'الشيكات الخاصة بنادي فرعك بس.'}
             </p>
           </div>
@@ -619,7 +619,7 @@ export default function ChecksTypeList({ user, authToken, checkType, onDataChang
                               onClick={() => handleToggleReceived(r)}
                               disabled={receivingId === r.id}
                               className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-bold cursor-pointer transition-colors disabled:opacity-50 ${r.receivedDate ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100' : 'bg-slate-50 text-slate-500 border border-slate-200 hover:bg-slate-100'}`}
-                              title={r.receivedDate ? `تم الاستلام بتاريخ ${formatDateCustom(r.receivedDate)} -- اضغطي للتراجع` : 'تسجيل استلام الشيك'}
+                              title={r.receivedDate ? `تم الاستلام بتاريخ ${formatDateCustom(r.receivedDate)} -- اضغط للتراجع` : 'تسجيل استلام الشيك'}
                             >
                               {receivingId === r.id ? <RefreshCw className="w-3 h-3 animate-spin" /> : <PackageCheck className="w-3 h-3" />}
                               {r.receivedDate ? formatDateCustom(r.receivedDate) : 'تم الاستلام؟'}
