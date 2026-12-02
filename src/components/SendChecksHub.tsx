@@ -113,7 +113,7 @@ export default function SendChecksHub({ user, authToken }: SendChecksHubProps) {
   const handleReject = async () => {
     if (!rejectingItem) return;
     if (!rejectionReason.trim()) {
-      setMessage({ type: 'error', text: 'من فضلك اكتبي سبب الرفض' });
+      setMessage({ type: 'error', text: 'من فضلك اكتب سبب الرفض' });
       return;
     }
     setProcessingId(rejectingItem.id);
@@ -251,7 +251,7 @@ export default function SendChecksHub({ user, authToken }: SendChecksHubProps) {
           <h3 className="text-xs font-black text-slate-700">طلبات بانتظار القرار ({pendingItems.length})</h3>
         </div>
         {pendingItems.length === 0 ? (
-          <div className="text-center py-10 text-xs text-slate-400 font-bold">مفيش طلبات معلّقة.</div>
+          <div className="text-center py-10 text-xs text-slate-400 font-bold">لا يوجد طلبات معلّقة.</div>
         ) : (
           <TableScrollWrapper>
             <table className="w-full text-xs">
@@ -311,7 +311,7 @@ export default function SendChecksHub({ user, authToken }: SendChecksHubProps) {
           <h3 className="text-xs font-black text-slate-700">سجل القرارات ({decidedItems.length})</h3>
         </div>
         {decidedItems.length === 0 ? (
-          <div className="text-center py-10 text-xs text-slate-400 font-bold">مفيش قرارات سابقة لسه.</div>
+          <div className="text-center py-10 text-xs text-slate-400 font-bold">لا يوجد قرارات سابقة .</div>
         ) : (
           <TableScrollWrapper>
             <table className="w-full text-xs">
@@ -380,7 +380,7 @@ export default function SendChecksHub({ user, authToken }: SendChecksHubProps) {
             <textarea
               value={rejectionReason}
               onChange={(e) => setRejectionReason(e.target.value)}
-              placeholder="اكتبي سبب الرفض هنا..."
+              placeholder="اكتب سبب الرفض هنا..."
               rows={3}
               className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-rose-400"
             />
