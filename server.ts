@@ -5481,14 +5481,20 @@ app.put("/api/send-checks-recipients", requireAuth, async (req, res) => {
   if (user.role !== "admin") {
     return res.status(403).json({ error: "الأدمن فقط لديه صلاحية تعديل بيانات مستلمي إيميلات إرسال الشيكات" });
   }
-  const { checkType, name, email } = req.body;
+  const { checkType, name, email, cc } = req.body;
   if (checkType !== "advance" && checkType !== "bank" && checkType !== "inquiry") {
     return res.status(400).json({ error: "نوع الشيك غير صالح" });
   }
   if (!name || !String(name).trim() || !email || !String(email).trim()) {
     return res.status(400).json({ error: "الاسم والإيميل مطلوبين" });
   }
-  db.sendChecksRecipients[checkType] = { name: String(name).trim(), email: String(email).trim() };
+  // "email" may hold several addresses (comma / semicolon / new line); CC is optional
+  const toParsed = parseEmailList(email);
+  const ccParsed = parseEmailList(cc);
+  const badAddr = [...toParsed.invalid, ...ccParsed.invalid];
+  if (toParsed.list.length === 0) return res.status(400).json({ error: "أدخلي إيميل مستلم واحد على الأقل" });
+  if (badAddr.length > 0) return res.status(400).json({ error: `عناوين بريد غير صحيحة: ${badAddr.join("، ")}` });
+  db.sendChecksRecipients[checkType] = { name: String(name).trim(), email: toParsed.list.join(", "), cc: ccParsed.list.join(", ") };
   await saveDb();
   res.json({ success: true, recipients: db.sendChecksRecipients });
 });
@@ -5582,10 +5588,19 @@ app.post("/api/send-checks-requests/:id/decision", requireAuth, async (req, res)
     return res.json({ success: true, item: entry });
   }
 
-  // Approve -- send the actual email to the configured recipient for this check type
+  // Approve -- ONLY now is the email sent (a rejected or still-pending request never sends anything).
+  // Recipients come from the saved setup for this check type; the admin may adjust To / CC for this one send.
   const recipient = db.sendChecksRecipients?.[entry.checkType as "advance" | "bank" | "inquiry"];
-  if (!recipient?.email) {
+  const toRaw = req.body.to !== undefined ? req.body.to : recipient?.email;
+  const ccRaw = req.body.cc !== undefined ? req.body.cc : recipient?.cc;
+  const toParsed = parseEmailList(toRaw);
+  const ccParsed = parseEmailList(ccRaw);
+  const badAddr = [...toParsed.invalid, ...ccParsed.invalid];
+  if (toParsed.list.length === 0) {
     return res.status(422).json({ error: "لا يوجد إيميل مستلم مضبوط لهذا النوع من الشيكات -- من فضلك اضبطيه أولًا." });
+  }
+  if (badAddr.length > 0) {
+    return res.status(400).json({ error: `عناوين بريد غير صحيحة: ${badAddr.join("، ")}` });
   }
   const transporter = getMailer();
   if (!transporter) {
@@ -5629,7 +5644,7 @@ app.post("/api/send-checks-requests/:id/decision", requireAuth, async (req, res)
   `
     : `
     <div dir="rtl" style="font-family:Arial,sans-serif;font-size:14px;color:#222;line-height:1.9;text-align:right">
-      <p>ا/ ${recipient.name}</p>
+      <p>ا/ ${recipient?.name || ""}</p>
       <p>تحيه طيبه وبعد،</p>
       <p>برجاء إرسال شيكات العضو الموضح بياناته أدناه:</p>
       ${dataTable}
@@ -5645,7 +5660,8 @@ app.post("/api/send-checks-requests/:id/decision", requireAuth, async (req, res)
   try {
     await transporter.sendMail({
       from: `Wadi Degla Cancellation Hub <${senderAddress}>`,
-      to: recipient.email,
+      to: toParsed.list.join(", "),
+      ...(ccParsed.list.length > 0 ? { cc: ccParsed.list.join(", ") } : {}),
       subject,
       html,
     });
@@ -5657,8 +5673,10 @@ app.post("/api/send-checks-requests/:id/decision", requireAuth, async (req, res)
   entry.decidedBy = user.username;
   entry.decidedByName = user.name || user.username;
   entry.decidedAt = new Date().toISOString();
+  entry.sentTo = toParsed.list.join(", ");
+  entry.sentCc = ccParsed.list.join(", ");
   await saveDb();
-  logAudit(user.username, user.name, user.role, "قبول إرسال شيكات", `تم قبول طلب إرسال شيكات لعضوية ${membershipNumber} وإرسال إيميل إلى ${recipient.email}`);
+  logAudit(user.username, user.name, user.role, "قبول إرسال شيكات", `تم قبول طلب إرسال شيكات لعضوية ${membershipNumber} وإرسال إيميل إلى ${entry.sentTo}${entry.sentCc ? ` (نسخة: ${entry.sentCc})` : ""}`);
   res.json({ success: true, item: entry });
 });
 

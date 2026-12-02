@@ -3,6 +3,7 @@ import { CreditCard, Landmark, CheckCircle2, XCircle, RefreshCw, Edit3, X, Check
 import { User } from '../types';
 import { formatDateCustom } from '../utils';
 import TableScrollWrapper from './TableScrollWrapper';
+import { MailRecipient, RecipientSummary, RecipientEditor, EditButton, ApproveSendDialog, emailListError } from './ChecksMailControls';
 
 interface SendChecksHubProps {
   user: User;
@@ -22,16 +23,15 @@ interface SendChecksItem {
   decidedByName?: string;
   decidedAt?: string;
   rejectionReason?: string;
+  sentTo?: string;
+  sentCc?: string;
   memberName: string | null;
   membershipNumber: string | null;
   externalId: string | null;
   club: string | null;
 }
 
-interface Recipient {
-  name: string;
-  email: string;
-}
+type Recipient = MailRecipient;
 
 export default function SendChecksHub({ user, authToken }: SendChecksHubProps) {
   const [activeSubTab, setActiveSubTab] = useState<'advance' | 'bank'>('advance');
@@ -42,7 +42,9 @@ export default function SendChecksHub({ user, authToken }: SendChecksHubProps) {
   const [rejectingItem, setRejectingItem] = useState<SendChecksItem | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [editingRecipient, setEditingRecipient] = useState<'advance' | 'bank' | null>(null);
-  const [recipientDraft, setRecipientDraft] = useState<Recipient>({ name: '', email: '' });
+  const [recipientDraft, setRecipientDraft] = useState<Recipient>({ name: '', email: '', cc: '' });
+  const [recipientError, setRecipientError] = useState('');
+  const [approvingItem, setApprovingItem] = useState<SendChecksItem | null>(null);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const isAdmin = user.role === 'admin';
@@ -84,7 +86,7 @@ export default function SendChecksHub({ user, authToken }: SendChecksHubProps) {
   const pendingItems = useMemo(() => tabItems.filter((i) => i.status === 'pending'), [tabItems]);
   const decidedItems = useMemo(() => tabItems.filter((i) => i.status !== 'pending'), [tabItems]);
 
-  const handleAccept = async (item: SendChecksItem) => {
+  const handleAccept = async (item: SendChecksItem, opts: { to: string; cc: string }) => {
     setProcessingId(item.id);
     setMessage(null);
     try {
@@ -94,11 +96,12 @@ export default function SendChecksHub({ user, authToken }: SendChecksHubProps) {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${authToken}`,
         },
-        body: JSON.stringify({ approve: true }),
+        body: JSON.stringify({ approve: true, to: opts.to, cc: opts.cc }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'فشلت العملية');
-      setMessage({ type: 'success', text: 'تم إرسال الإيميل بنجاح وقبول الطلب.' });
+      setMessage({ type: 'success', text: 'تم قبول الطلب وإرسال الإيميل بنجاح.' });
+      setApprovingItem(null);
       await fetchItems();
     } catch (err: any) {
       setMessage({ type: 'error', text: err.message || 'حدث خطأ' });
@@ -140,9 +143,12 @@ export default function SendChecksHub({ user, authToken }: SendChecksHubProps) {
   const handleSaveRecipient = async () => {
     if (!editingRecipient) return;
     if (!recipientDraft.name.trim() || !recipientDraft.email.trim()) {
-      setMessage({ type: 'error', text: 'الاسم والإيميل مطلوبين' });
+      setRecipientError('الاسم والإيميل مطلوبين');
       return;
     }
+    const addrErr = emailListError(recipientDraft.email, true) || emailListError(recipientDraft.cc || '', false);
+    if (addrErr) { setRecipientError(addrErr); return; }
+    setRecipientError('');
     try {
       const res = await fetch('/api/send-checks-recipients', {
         method: 'PUT',
@@ -150,7 +156,7 @@ export default function SendChecksHub({ user, authToken }: SendChecksHubProps) {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${authToken}`,
         },
-        body: JSON.stringify({ checkType: editingRecipient, name: recipientDraft.name.trim(), email: recipientDraft.email.trim() }),
+        body: JSON.stringify({ checkType: editingRecipient, name: recipientDraft.name.trim(), email: recipientDraft.email.trim(), cc: (recipientDraft.cc || '').trim() }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'فشل الحفظ');
@@ -219,50 +225,23 @@ export default function SendChecksHub({ user, authToken }: SendChecksHubProps) {
       )}
 
       {/* Recipient config */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex items-center justify-between gap-3">
-        <div className="text-xs">
-          <span className="font-bold text-slate-500">الإيميل هيتبعت لـ: </span>
-          {editingRecipient === activeSubTab ? (
-            <div className="inline-flex items-center gap-2 mt-1">
-              <input
-                type="text"
-                value={recipientDraft.name}
-                onChange={(e) => setRecipientDraft((p) => ({ ...p, name: e.target.value }))}
-                placeholder="الاسم"
-                className="text-xs bg-slate-50 border border-slate-200 rounded-lg p-1.5 w-24"
-              />
-              <input
-                type="email"
-                value={recipientDraft.email}
-                onChange={(e) => setRecipientDraft((p) => ({ ...p, email: e.target.value }))}
-                placeholder="الإيميل"
-                className="text-xs bg-slate-50 border border-slate-200 rounded-lg p-1.5 w-48"
-              />
-              <button type="button" onClick={handleSaveRecipient} className="p-1.5 bg-emerald-50 text-emerald-700 rounded-lg cursor-pointer hover:bg-emerald-100">
-                <Check className="w-3.5 h-3.5" />
-              </button>
-              <button type="button" onClick={() => setEditingRecipient(null)} className="p-1.5 bg-slate-100 text-slate-500 rounded-lg cursor-pointer hover:bg-slate-200">
-                <X className="w-3.5 h-3.5" />
-              </button>
+      <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex items-start justify-between gap-3 text-xs">
+        {editingRecipient === activeSubTab ? (
+          <RecipientEditor
+            draft={recipientDraft}
+            onChange={setRecipientDraft}
+            onSave={handleSaveRecipient}
+            onCancel={() => { setEditingRecipient(null); setRecipientError(''); }}
+            error={recipientError}
+          />
+        ) : (
+          <>
+            <div>
+              <span className="font-bold text-slate-500 block mb-1">الإيميل هيتبعت بعد القبول لـ:</span>
+              <RecipientSummary recipient={currentRecipient} />
             </div>
-          ) : (
-            <span className="font-black text-slate-800">
-              {currentRecipient ? `${currentRecipient.name} (${currentRecipient.email})` : '—'}
-            </span>
-          )}
-        </div>
-        {editingRecipient !== activeSubTab && (
-          <button
-            type="button"
-            onClick={() => {
-              setEditingRecipient(activeSubTab);
-              setRecipientDraft(currentRecipient || { name: '', email: '' });
-            }}
-            className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
-            title="تعديل"
-          >
-            <Edit3 className="w-3.5 h-3.5" />
-          </button>
+            <EditButton onClick={() => { setEditingRecipient(activeSubTab); setRecipientDraft({ name: currentRecipient?.name || '', email: currentRecipient?.email || '', cc: currentRecipient?.cc || '' }); setRecipientError(''); }} />
+          </>
         )}
       </div>
 
@@ -300,7 +279,7 @@ export default function SendChecksHub({ user, authToken }: SendChecksHubProps) {
                       <div className="flex items-center justify-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => handleAccept(item)}
+                          onClick={() => setApprovingItem(item)}
                           disabled={processingId === item.id}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 text-emerald-700 border border-emerald-200 rounded-lg cursor-pointer font-bold"
                         >
@@ -344,7 +323,7 @@ export default function SendChecksHub({ user, authToken }: SendChecksHubProps) {
                   <th className="py-2.5 px-3 text-center">القرار</th>
                   <th className="py-2.5 px-3 text-center">بواسطة</th>
                   <th className="py-2.5 px-3 text-center">التاريخ</th>
-                  <th className="py-2.5 px-3 text-right">سبب الرفض</th>
+                  <th className="py-2.5 px-3 text-right">أُرسل إلى / سبب الرفض</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -366,7 +345,11 @@ export default function SendChecksHub({ user, authToken }: SendChecksHubProps) {
                     </td>
                     <td className="py-2.5 px-3 text-center">{item.decidedByName || '—'}</td>
                     <td className="py-2.5 px-3 text-center font-mono">{item.decidedAt ? formatDateCustom(item.decidedAt) : '—'}</td>
-                    <td className="py-2.5 px-3 text-slate-500">{item.rejectionReason || '—'}</td>
+                    <td className="py-2.5 px-3 text-slate-500">
+                      {item.status === 'accepted'
+                        ? <span className="font-mono text-[10px]" dir="ltr">{item.sentTo || '—'}{item.sentCc ? `  | CC: ${item.sentCc}` : ''}</span>
+                        : (item.rejectionReason || '—')}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -376,6 +359,17 @@ export default function SendChecksHub({ user, authToken }: SendChecksHubProps) {
       </div>
 
       {/* Reject reason modal */}
+      {approvingItem && (
+        <ApproveSendDialog
+          title={approvingItem.checkType === 'advance' ? 'قبول طلب إرسال شيك المقدم وإرسال الإيميل' : 'قبول طلب إرسال الشيكات البنكية وإرسال الإيميل'}
+          memberLine={`عضوية ${approvingItem.membershipNumber || '—'} — ${approvingItem.memberName || ''}`}
+          recipient={recipients?.[approvingItem.checkType]}
+          busy={processingId === approvingItem.id}
+          onConfirm={(v) => handleAccept(approvingItem, v)}
+          onClose={() => setApprovingItem(null)}
+        />
+      )}
+
       {rejectingItem && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
           <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-3">
