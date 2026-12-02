@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Mail, Send, Paperclip, X, Pin, Pencil, Copy, Trash2, Plus, Search, Users, PenLine, RotateCcw,
-  Inbox, FileText, CheckCircle2, XCircle, ChevronDown, FlaskConical, Save
+  Inbox, FileText, CheckCircle2, XCircle, ChevronDown, FlaskConical, Save, Table2, Variable
 } from 'lucide-react';
 import { formatDateCustom } from '../utils';
-import { buildEmailHtml, signatureToHtml, hasSignature, emptySignature, EmailSignature } from '../emailHtml';
+import { buildEmailHtml, signatureToHtml, hasSignature, emptySignature, tabsToTableMarkup, bodyToHtml, EmailSignature } from '../emailHtml';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -38,46 +38,80 @@ interface EmailTemplatesProps {
 // ---------------------------------------------------------------------------
 const money = (v: any) => (typeof v === 'number' ? v.toLocaleString('en-US') : (v === undefined || v === null || v === '' ? '0' : String(v)));
 
-const VARIABLES: { key: string; label: string; get: (r: any) => string }[] = [
-  { key: 'اسم_العضو', label: 'اسم العضو', get: (r) => r.memberName || '' },
-  { key: 'رقم_العضوية', label: 'رقم العضوية', get: (r) => String(r.membershipNumber ?? '') },
-  { key: 'الفرع', label: 'الفرع (النادي)', get: (r) => r.club || '' },
-  { key: 'بريد_الفرع', label: 'بريد الفرع', get: (r) => `branch.${String(r.club || '').toLowerCase().replace(/\s+/g, '')}@wadidegla.com` },
-  { key: 'رقم_الطلب', label: 'رقم الطلب / المذكرة', get: (r) => String(r.id ?? '') },
-  { key: 'رقم_العميل', label: 'رقم العميل (External ID)', get: (r) => String(r.externalId ?? '') },
-  { key: 'الرقم_القومي', label: 'الرقم القومي', get: (r) => String(r.nationalId ?? '') },
-  { key: 'اسم_صاحب_القرض', label: 'القرض باسم', get: (r) => r.loanUnderName || 'غير محدد' },
-  { key: 'طريقة_الدفع', label: 'طريقة الدفع', get: (r) => r.paymentMethod || '' },
-  { key: 'مبلغ_الاسترداد', label: 'مبلغ الاسترداد', get: (r) => money(r.refundAmount) },
-  { key: 'قيمة_التحويل', label: 'قيمة التحويل (التمويل)', get: (r) => money(r.transferValue) },
-  { key: 'مديونية_الشركات', label: 'مديونية الشركات / البنك', get: (r) => money(r.debtABKCompanies) },
-  { key: 'مبلغ_الخصم', label: 'مبلغ الخصم', get: (r) => money(r.discountAmount) },
+type VarDef = { key: string; label: string; group: string; get: (r: any) => string };
+
+const G_MEMBER = 'بيانات العضو';
+const G_MONEY = 'المبالغ';
+const G_OTHER = 'التواريخ والحالة';
+
+const dateText = (v: any) => (v ? formatDateCustom(String(v)) : '');
+const abkDiff = (r: any): number | null => (typeof r.abkDebtDifference === 'number' ? r.abkDebtDifference : null);
+
+const VARIABLES: VarDef[] = [
+  { key: 'اسم_العضو', label: 'اسم العضو', group: G_MEMBER, get: (r) => r.memberName || '' },
+  { key: 'رقم_العضوية', label: 'رقم العضوية', group: G_MEMBER, get: (r) => String(r.membershipNumber ?? '') },
+  { key: 'الفرع', label: 'الفرع (النادي)', group: G_MEMBER, get: (r) => r.club || '' },
+  { key: 'بريد_الفرع', label: 'بريد الفرع', group: G_MEMBER, get: (r) => `branch.${String(r.club || '').toLowerCase().replace(/\s+/g, '')}@wadidegla.com` },
+  { key: 'رقم_الطلب', label: 'رقم الطلب / المذكرة', group: G_MEMBER, get: (r) => String(r.id ?? '') },
+  { key: 'رقم_العميل', label: 'رقم العميل (External ID)', group: G_MEMBER, get: (r) => String(r.externalId ?? '') },
+  { key: 'الرقم_القومي', label: 'الرقم القومي', group: G_MEMBER, get: (r) => String(r.nationalId ?? '') },
+  { key: 'اسم_صاحب_القرض', label: 'القرض باسم', group: G_MEMBER, get: (r) => r.loanUnderName || 'غير محدد' },
+  { key: 'طريقة_الدفع', label: 'طريقة الدفع', group: G_MEMBER, get: (r) => r.paymentMethod || '' },
+
+  { key: 'اجمالي_قيمة_الاشتراك', label: 'إجمالي قيمة الاشتراك', group: G_MONEY, get: (r) => money(r.subscriptionValue) },
+  { key: 'المقدم_النقدي', label: 'المقدم النقدي', group: G_MONEY, get: (r) => money(r.cashAmount) },
+  { key: 'مقدم_الفيزا', label: 'مقدم الفيزا', group: G_MONEY, get: (r) => money(r.visaAmount) },
+  { key: 'قيمة_التحويل', label: 'قيمة التحويل (التمويل)', group: G_MONEY, get: (r) => money(r.transferValue) },
+  { key: 'المصاريف_الادارية', label: 'المصاريف الإدارية', group: G_MONEY, get: (r) => money(r.adminFees) },
+  { key: 'مقابل_الانتفاع', label: 'مقابل الانتفاع', group: G_MONEY, get: (r) => money(r.usageFee) },
+  { key: 'مصاريف_الفيزا', label: 'مصاريف الفيزا (2%)', group: G_MONEY, get: (r) => money(r.visaFees2Percent) },
+  { key: 'مبلغ_الخصم', label: 'إجمالي المستقطعات (مبلغ الخصم)', group: G_MONEY, get: (r) => money(r.discountAmount) },
+  { key: 'مبلغ_الاسترداد', label: 'مبلغ الاسترداد', group: G_MONEY, get: (r) => money(r.refundAmount) },
+  { key: 'مبلغ_رد_للعميل', label: 'مبلغ رد للعميل', group: G_MONEY, get: (r) => money(r.refundToClient) },
+  { key: 'مديونية_الشركات', label: 'مديونية الشركات / البنك', group: G_MONEY, get: (r) => money(r.debtABKCompanies) },
   {
-    key: 'نص_فرق_ABK', label: 'نص فرق ABK (تلقائي)',
+    key: 'مبلغ_فرق_المديونية', label: 'مبلغ فرق المديونية (ABK)', group: G_MONEY,
+    get: (r) => { const d = abkDiff(r); return d === null ? '' : Math.abs(d).toLocaleString('en-US'); },
+  },
+  {
+    key: 'نوع_فرق_المديونية', label: 'نوع فرق المديونية (إيداع / رد للعميل)', group: G_MONEY,
     get: (r) => {
-      const d = r.abkDebtDifference;
-      if (typeof d !== 'number') return '';
-      // abkDebtDifference = bank debt - refund. Positive: the debt is more than the refund (client pays the shortfall);
-      // negative: the refund is more than the debt (the rest goes back to the client). Same meaning as the settlement statement.
+      const d = abkDiff(r);
+      if (d === null) return 'فى انتظار مديونية البنك';
+      return d > 0 ? 'يرجى ايداع المبلغ بحساب العضو ببنك ABK' : d < 0 ? 'مبلغ رد للعميل' : 'مطابق تماماً';
+    },
+  },
+  {
+    key: 'نص_فرق_ABK', label: 'نص فرق ABK (جملة جاهزة)', group: G_MONEY,
+    get: (r) => {
+      const d = abkDiff(r);
+      if (d === null) return '';
+      // abkDebtDifference = bank debt - refund. Positive: the client pays the shortfall; negative: the rest goes back to the client.
       if (d === 0) return 'لا يوجد فرق مديونية (مطابق تماماً).';
       return d > 0
         ? `يتوجب على المشترك سداد مديونية فرق تمويلي مباشرة في البنك وقدرها (${d.toLocaleString('en-US')} ج.م) وإحضار إيصال السداد البنكي قبل تسليم شيك الإلغاء.`
         : `يحق للعميل استرداد فائض تمويلي قدره (${Math.abs(d).toLocaleString('en-US')} ج.م) بعد سداد مديونية البنك.`;
     },
   },
-  { key: 'الحالة', label: 'حالة الطلب', get: (r) => r.status || '' },
-  { key: 'تاريخ_الحالة', label: 'تاريخ الحالة', get: (r) => r.statusDate ? formatDateCustom(r.statusDate) : formatDateCustom(new Date().toISOString().split('T')[0]) },
-  { key: 'رقم_اللجنة', label: 'رقم اللجنة', get: (r) => String(r.committeeNo ?? '') },
-  { key: 'تاريخ_اليوم', label: 'تاريخ اليوم', get: () => formatDateCustom(new Date().toISOString().split('T')[0]) },
+
+  { key: 'تاريخ_الاشتراك', label: 'تاريخ الاشتراك', group: G_OTHER, get: (r) => dateText(r.subscriptionDate) },
+  { key: 'تاريخ_طلب_الالغاء', label: 'تاريخ طلب الإلغاء', group: G_OTHER, get: (r) => dateText(r.requestDate) },
+  { key: 'مدة_الاشتراك', label: 'مدة الاشتراك (بالأيام)', group: G_OTHER, get: (r) => (r.days !== undefined && r.days !== null ? String(r.days) : '') },
+  { key: 'سبب_الالغاء', label: 'سبب الإلغاء', group: G_OTHER, get: (r) => r.cancellationReason || '' },
+  { key: 'الحالة', label: 'حالة الطلب', group: G_OTHER, get: (r) => r.status || '' },
+  { key: 'تاريخ_الحالة', label: 'تاريخ الحالة', group: G_OTHER, get: (r) => r.statusDate ? formatDateCustom(r.statusDate) : formatDateCustom(new Date().toISOString().split('T')[0]) },
+  { key: 'رقم_اللجنة', label: 'رقم اللجنة', group: G_OTHER, get: (r) => String(r.committeeNo ?? '') },
+  { key: 'تاريخ_اليوم', label: 'تاريخ اليوم', group: G_OTHER, get: () => formatDateCustom(new Date().toISOString().split('T')[0]) },
 ];
 
 const TOKEN_RE = /\{([^{}\n]+)\}/g;
 
 // Variables that look at ALL the selected memberships
-const AGGREGATE_VARIABLES: { key: string; label: string; get: (list: any[]) => string }[] = [
-  { key: 'ارقام_العضويات', label: 'أرقام كل العضويات (بينها -)', get: (l) => l.map((r) => String(r.membershipNumber ?? '')).join(' - ') },
-  { key: 'اسماء_الاعضاء', label: 'أسماء كل الأعضاء', get: (l) => l.map((r) => r.memberName || '').join('، ') },
-  { key: 'عدد_العضويات', label: 'عدد العضويات', get: (l) => String(l.length) },
+const G_ALL = 'كل العضويات';
+const AGGREGATE_VARIABLES: { key: string; label: string; group: string; get: (list: any[]) => string }[] = [
+  { key: 'ارقام_العضويات', label: 'أرقام كل العضويات (بينها -)', group: G_ALL, get: (l) => l.map((r) => String(r.membershipNumber ?? '')).join(' - ') },
+  { key: 'اسماء_الاعضاء', label: 'أسماء كل الأعضاء', group: G_ALL, get: (l) => l.map((r) => r.memberName || '').join('، ') },
+  { key: 'عدد_العضويات', label: 'عدد العضويات', group: G_ALL, get: (l) => String(l.length) },
 ];
 
 // A repeated block: its lines are written once per selected membership
@@ -166,6 +200,9 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
   const [showSignature, setShowSignature] = useState(false);
   const [showContacts, setShowContacts] = useState(false);
   const [viewLog, setViewLog] = useState<EmailLog | null>(null);
+  const [showTableBuilder, setShowTableBuilder] = useState(false);
+  const [showVarMenu, setShowVarMenu] = useState(false);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
 
   const flash = (type: 'ok' | 'err', text: string) => {
     setNotice({ type, text });
@@ -290,6 +327,26 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
       const added = await Promise.all(picked.map(async (f) => ({ name: f.name, size: f.size, type: f.type || 'application/octet-stream', content: await readFileAsBase64(f) })));
       setAttachments((p) => [...p, ...added]);
     } catch { setAttachError('تعذر قراءة أحد الملفات، جربي تاني.'); }
+  };
+
+  // ---------- inserting into the body (variable value / table / pasted table) ----------
+  const putInBody = (text: string, ownLine = false) => {
+    const { value, caret } = spliceAtCaret(body, bodyRef.current, text, ownLine);
+    setBody(value);
+    setDirty(true);
+    window.setTimeout(() => { const el = bodyRef.current; if (el) { el.focus(); el.setSelectionRange(caret, caret); } }, 0);
+  };
+  const insertVariableIntoBody = (key: string) => putInBody(applyVars(`{${key}}`, reqs));
+  const onBodyPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const markup = tabsToTableMarkup(e.clipboardData.getData('text/plain'));
+    if (!markup) return; // ordinary text: paste as usual
+    e.preventDefault();
+    putInBody(markup, true);
+    flash('ok', 'تم تحويل المنسوخ لجدول — تقدري تعدلي الخلايا بين | |');
+  };
+  const insertTable = (markup: string) => {
+    putInBody(applyVars(markup, reqs), true);
+    setShowTableBuilder(false);
   };
 
   // ---------- contacts picker ----------
@@ -419,6 +476,7 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
   const [logFrom, setLogFrom] = useState('');
   const [logTo, setLogTo] = useState('');
   const [logLimit, setLogLimit] = useState(30);
+  const [selectedLogs, setSelectedLogs] = useState<string[]>([]);
   const logTypes = useMemo(() => Array.from(new Set(logs.map((l) => l.type).filter(Boolean))), [logs]);
   const membersOf = (l: EmailLog) => {
     const ids = l.requestIds && l.requestIds.length ? l.requestIds : l.requestId != null ? [l.requestId] : [];
@@ -441,6 +499,21 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
     });
     // eslint-disable-next-line
   }, [logs, logQuery, logType, logStatus, logFrom, logTo, requests]);
+
+  const deleteLogs = async (ids: string[]) => {
+    if (!ids.length) return;
+    if (!window.confirm(ids.length === 1 ? 'حذف الرسالة المرسلة من الصادر؟ لا يمكن التراجع.' : `حذف ${ids.length} رسالة من الصادر؟ لا يمكن التراجع.`)) return;
+    try {
+      const res = await fetch('/api/emails/delete', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ ids }) });
+      const data = await res.json();
+      if (res.ok) {
+        setLogs(data.emails || []);
+        setSelectedLogs((p) => p.filter((id) => !ids.includes(id)));
+        setViewLog(null);
+        flash('ok', `تم حذف ${data.removed} رسالة من الصادر`);
+      } else flash('err', data.error || 'تعذر الحذف');
+    } catch (e: any) { flash('err', e.message); }
+  };
 
   const reuseLog = (l: EmailLog) => {
     if (!confirmDiscard()) return;
@@ -597,8 +670,25 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
               <input className={fieldCls} value={subject} onChange={(e) => { setSubject(e.target.value); setDirty(true); }} />
             </div>
             <div>
-              <label className={labelCls}>المحتوى</label>
-              <textarea rows={11} className={`${fieldCls} leading-relaxed`} value={body} onChange={(e) => { setBody(e.target.value); setDirty(true); }} />
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <label className="text-[11px] font-bold text-slate-500">المحتوى</label>
+                <div className="flex items-center gap-1.5 relative">
+                  <button type="button" onClick={() => setShowVarMenu((v) => !v)}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"><Variable className="w-3 h-3 text-amber-500" /> إدراج متغير</button>
+                  <button type="button" onClick={() => setShowTableBuilder(true)}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"><Table2 className="w-3 h-3 text-amber-500" /> إدراج جدول</button>
+                  {showVarMenu && (
+                    <div className="absolute z-30 top-full mt-1 left-0 w-[min(460px,90vw)] max-h-80 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg p-3">
+                      <p className="text-[10px] text-slate-400 mb-2">{reqs.length ? 'بيتحط قيمة العضوية الأساسية مكان المتغير.' : 'اختاري عضوية الأول عشان تتحط القيمة، وإلا بيتحط اسم المتغير.'}</p>
+                      <VariableChips onPick={(k) => { insertVariableIntoBody(k); setShowVarMenu(false); }} />
+                    </div>
+                  )}
+                </div>
+              </div>
+              <textarea ref={bodyRef} rows={11} className={`${fieldCls} leading-relaxed`} value={body}
+                onChange={(e) => { setBody(e.target.value); setDirty(true); }}
+                onPaste={onBodyPaste} />
+              <p className="text-[10px] text-slate-400 mt-1">تقدري تنسخي جدول من Excel أو Word وتلصقيه هنا، بيتحول لجدول في الإيميل. السطور اللي بتبدأ وتنتهي بـ | هي سطور الجدول.</p>
             </div>
 
             {leftovers.length > 0 && (
@@ -686,6 +776,21 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
             </div>
           </div>
 
+          {filteredLogs.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <button type="button" onClick={() => setSelectedLogs(filteredLogs.map((l) => l.id))}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white font-bold text-slate-700 hover:bg-slate-50 cursor-pointer">تحديد كل النتائج ({filteredLogs.length})</button>
+              {selectedLogs.length > 0 && (
+                <>
+                  <span className="font-bold text-slate-500">{selectedLogs.length} محددة</span>
+                  <button type="button" onClick={() => deleteLogs(selectedLogs)}
+                    className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-600 text-white font-black hover:bg-rose-700 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /> حذف المحدد</button>
+                  <button type="button" onClick={() => setSelectedLogs([])} className="font-bold text-slate-500 hover:underline cursor-pointer">مسح التحديد</button>
+                </>
+              )}
+            </div>
+          )}
+
           <div className="bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
             {filteredLogs.length === 0 ? (
               <div className="text-center text-xs text-slate-400 py-14 font-bold">لا توجد رسائل مطابقة</div>
@@ -695,8 +800,12 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
                   const ms = membersOf(l);
                   const ok = (l.deliveryStatus || 'sent') === 'sent';
                   return (
-                    <li key={l.id}>
-                      <button type="button" onClick={() => setViewLog(l)} className="w-full text-right px-4 py-3 hover:bg-amber-50/50 flex items-start gap-3 cursor-pointer">
+                    <li key={l.id} className="flex items-stretch hover:bg-amber-50/50">
+                      <label className="flex items-start pt-3.5 pr-4 pl-1 cursor-pointer" title="تحديد">
+                        <input type="checkbox" className="accent-amber-500" checked={selectedLogs.includes(l.id)}
+                          onChange={() => setSelectedLogs((p) => (p.includes(l.id) ? p.filter((x) => x !== l.id) : [...p, l.id]))} />
+                      </label>
+                      <button type="button" onClick={() => setViewLog(l)} className="flex-1 min-w-0 text-right px-3 py-3 flex items-start gap-3 cursor-pointer">
                         <span className="mt-0.5 shrink-0">{ok ? <CheckCircle2 className="w-4 h-4 text-emerald-500" /> : <XCircle className="w-4 h-4 text-rose-500" />}</span>
                         <span className="flex-1 min-w-0">
                           <span className="flex items-center justify-between gap-3">
@@ -755,19 +864,171 @@ export default function EmailTemplates({ request, requests = [], user, onSendSuc
           authHeaders={authHeaders}
         />
       )}
-      {viewLog && <LogDialog log={viewLog} members={membersOf(viewLog)} onClose={() => setViewLog(null)} onReuse={() => reuseLog(viewLog)} />}
+      {showTableBuilder && <TableBuilderDialog onInsert={insertTable} onClose={() => setShowTableBuilder(false)} />}
+      {viewLog && <LogDialog log={viewLog} members={membersOf(viewLog)} onClose={() => setViewLog(null)} onReuse={() => reuseLog(viewLog)} onDelete={() => deleteLogs([viewLog.id])} />}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Inserting text at the cursor, grouped variable chips, and the table builder
+// ---------------------------------------------------------------------------
+/** Puts `text` where the cursor is (replacing the selection) and returns the new value + caret position. */
+function spliceAtCaret(current: string, el: HTMLTextAreaElement | HTMLInputElement | null, text: string, ownLine = false) {
+  const start = el?.selectionStart ?? current.length;
+  const end = el?.selectionEnd ?? current.length;
+  const before = current.slice(0, start);
+  const after = current.slice(end);
+  const lead = ownLine && before.length > 0 && !before.endsWith('\n') ? '\n' : '';
+  const tail = ownLine && !after.startsWith('\n') ? '\n' : '';
+  const inserted = lead + text + tail;
+  return { value: before + inserted + after, caret: (before + inserted).length };
+}
+
+const ALL_VARIABLE_DEFS = () => [...VARIABLES.map((v) => ({ key: v.key, label: v.label, group: v.group })), ...AGGREGATE_VARIABLES.map((v) => ({ key: v.key, label: v.label, group: v.group }))];
+const VARIABLE_GROUPS = [G_MEMBER, G_MONEY, G_OTHER, G_ALL];
+
+/** All variables as chips, one titled section per group. */
+function VariableChips({ onPick }: { onPick: (key: string) => void }) {
+  const defs = ALL_VARIABLE_DEFS();
+  return (
+    <div className="space-y-2">
+      {VARIABLE_GROUPS.map((g) => (
+        <div key={g}>
+          <p className="text-[10px] font-black text-slate-400 mb-1">{g}</p>
+          <div className="flex flex-wrap gap-1.5">
+            {defs.filter((d) => d.group === g).map((v) => (
+              <button type="button" key={v.key} onClick={() => onPick(v.key)} title={`{${v.key}}`}
+                className="px-2 py-1 rounded-md bg-white border border-slate-200 hover:border-amber-300 hover:bg-amber-50 text-[10px] font-bold text-slate-700 cursor-pointer">{v.label}</button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Builds a table out of the variables you tick.
+ *  - "row per membership": columns = chosen variables, one row for every selected membership
+ *  - "item / value": two columns, for one membership
+ * Produces the | a | b | table lines used in the body.
+ */
+function TableBuilderDialog({ onInsert, onClose }: { onInsert: (markup: string) => void; onClose: () => void }) {
+  const defs = ALL_VARIABLE_DEFS();
+  const [mode, setMode] = useState<'rows' | 'pairs'>('rows');
+  const [picked, setPicked] = useState<{ key: string; title: string }[]>([]);
+  const [withHeader, setWithHeader] = useState(true);
+
+  const toggle = (key: string, label: string) =>
+    setPicked((p) => (p.some((x) => x.key === key) ? p.filter((x) => x.key !== key) : [...p, { key, title: label }]));
+  const rename = (key: string, title: string) => setPicked((p) => p.map((x) => (x.key === key ? { ...x, title } : x)));
+  const move = (i: number, d: -1 | 1) =>
+    setPicked((p) => { const n = p.slice(); const j = i + d; if (j < 0 || j >= n.length) return p; [n[i], n[j]] = [n[j], n[i]]; return n; });
+
+  const clean = (t: string) => t.replace(/\|/g, '/').trim();
+  const markup = useMemo(() => {
+    if (picked.length === 0) return '';
+    const sep = (n: number) => `|${Array.from({ length: n }, () => '---').join('|')}|`;
+    if (mode === 'rows') {
+      const lines: string[] = [];
+      if (withHeader) lines.push(`| ${picked.map((x) => clean(x.title)).join(' | ')} |`, sep(picked.length));
+      lines.push(MEMBERS_BLOCK_OPEN, `| ${picked.map((x) => `{${x.key}}`).join(' | ')} |`, MEMBERS_BLOCK_CLOSE);
+      return lines.join('\n');
+    }
+    const lines: string[] = [];
+    if (withHeader) lines.push('| البند | القيمة |', sep(2));
+    picked.forEach((x) => lines.push(`| ${clean(x.title)} | {${x.key}} |`));
+    return lines.join('\n');
+  }, [picked, mode, withHeader]);
+
+  return (
+    <Modal title="إدراج جدول" onClose={onClose} wide>
+      <div className="space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {([['rows', 'صف لكل عضوية', 'الأعمدة هي المتغيرات اللي تختاريها، وكل عضوية مختارة تاخد صف.'], ['pairs', 'بند وقيمة', 'عمودين (البند / القيمة) للعضوية الأساسية.']] as const).map(([k, t, d]) => (
+            <label key={k} className={`p-3 rounded-xl border cursor-pointer ${mode === k ? 'border-amber-400 bg-amber-50' : 'border-slate-200 hover:bg-slate-50'}`}>
+              <span className="flex items-center gap-2 text-xs font-black text-slate-800">
+                <input type="radio" className="accent-amber-500" checked={mode === k} onChange={() => setMode(k)} /> {t}
+              </span>
+              <span className="block text-[11px] text-slate-500 mt-1">{d}</span>
+            </label>
+          ))}
+        </div>
+
+        <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
+          <p className="text-[11px] font-black text-slate-700 mb-2">اختاري المتغيرات اللي هتظهر في الجدول</p>
+          <div className="space-y-2">
+            {VARIABLE_GROUPS.filter((g) => mode === 'rows' || g !== G_ALL).map((g) => (
+              <div key={g}>
+                <p className="text-[10px] font-black text-slate-400 mb-1">{g}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {defs.filter((d) => d.group === g).map((v) => {
+                    const on = picked.some((x) => x.key === v.key);
+                    return (
+                      <button type="button" key={v.key} onClick={() => toggle(v.key, v.label)}
+                        className={`px-2 py-1 rounded-md border text-[10px] font-bold cursor-pointer ${on ? 'bg-amber-400 border-amber-500 text-neutral-950' : 'bg-white border-slate-200 text-slate-700 hover:border-amber-300'}`}>{v.label}</button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {picked.length > 0 && (
+          <div>
+            <p className="text-[11px] font-black text-slate-700 mb-1">ترتيب وعناوين {mode === 'rows' ? 'الأعمدة' : 'البنود'}</p>
+            <ul className="space-y-1.5">
+              {picked.map((x, i) => (
+                <li key={x.key} className="flex items-center gap-2">
+                  <span className="text-[10px] font-mono text-slate-400 w-4">{i + 1}</span>
+                  <input className={fieldCls} value={x.title} onChange={(e) => rename(x.key, e.target.value)} />
+                  <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="px-2 py-1 rounded border border-slate-200 text-xs disabled:opacity-30 cursor-pointer">↑</button>
+                  <button type="button" onClick={() => move(i, 1)} disabled={i === picked.length - 1} className="px-2 py-1 rounded border border-slate-200 text-xs disabled:opacity-30 cursor-pointer">↓</button>
+                  <button type="button" onClick={() => toggle(x.key, x.title)} className="p-1 text-rose-500 hover:bg-rose-50 rounded cursor-pointer"><X className="w-3.5 h-3.5" /></button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
+          <input type="checkbox" className="accent-amber-500" checked={withHeader} onChange={(e) => setWithHeader(e.target.checked)} /> صف عناوين (عريض بخلفية رمادية)
+        </label>
+
+        {markup && (
+          <div>
+            <p className="text-[11px] font-bold text-slate-500 mb-1">اللي هيتضاف في المحتوى</p>
+            <pre className="text-[11px] font-mono text-left bg-slate-900 text-slate-100 rounded-lg p-3 overflow-x-auto" dir="ltr">{markup}</pre>
+          </div>
+        )}
+
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer">إلغاء</button>
+          <button type="button" disabled={!markup} onClick={() => onInsert(markup)}
+            className="px-5 py-2 rounded-xl bg-neutral-900 text-amber-400 text-xs font-black disabled:opacity-40 cursor-pointer">إدراج الجدول</button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
 // ---------------------------------------------------------------------------
 // Dialog shell
 // ---------------------------------------------------------------------------
+const openModals: symbol[] = [];
 function Modal({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const id = Symbol('modal');
+    openModals.push(id);
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && openModals[openModals.length - 1] === id) onClose(); };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      const i = openModals.indexOf(id);
+      if (i >= 0) openModals.splice(i, 1);
+    };
   }, [onClose]);
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" onClick={onClose} dir="rtl">
@@ -793,6 +1054,7 @@ function TemplateEditor({ template, sampleRequest, onClose, onSave, onRestore }:
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(false);
+  const [showTable, setShowTable] = useState(false);
   const focusRef = useRef<{ field: 'to' | 'cc' | 'subject' | 'body'; el: HTMLInputElement | HTMLTextAreaElement | null }>({ field: 'body', el: null });
   const set = (k: keyof EmailTemplate, v: any) => setT((p) => ({ ...p, [k]: v }));
 
@@ -808,6 +1070,18 @@ function TemplateEditor({ template, sampleRequest, onClose, onSave, onRestore }:
     set(field, cur.slice(0, start) + token + cur.slice(end));
     window.setTimeout(() => { if (el) { el.focus(); const pos = start + token.length; el.setSelectionRange(pos, pos); } }, 0);
   };
+  const addToBody = (markup: string) => {
+    const el = focusRef.current.field === 'body' ? (focusRef.current.el as HTMLTextAreaElement | null) : null;
+    const { value } = spliceAtCaret(String(t.body ?? ''), el, markup, true);
+    set('body', value);
+  };
+  const onEditorPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const markup = tabsToTableMarkup(e.clipboardData.getData('text/plain'));
+    if (!markup) return;
+    e.preventDefault();
+    addToBody(markup);
+  };
+
   // lines between the two markers are repeated for every selected membership
   const insertMembersBlock = () => {
     const el = focusRef.current.field === 'body' ? focusRef.current.el : null;
@@ -831,6 +1105,7 @@ function TemplateEditor({ template, sampleRequest, onClose, onSave, onRestore }:
 
   return (
     <Modal title={template.id ? 'تعديل القالب' : 'قالب جديد'} onClose={onClose} wide>
+      {showTable && <TableBuilderDialog onInsert={(m) => { addToBody(m); setShowTable(false); }} onClose={() => setShowTable(false)} />}
       <div className="space-y-3">
         <div>
           <label className={labelCls}>اسم القالب</label>
@@ -852,7 +1127,8 @@ function TemplateEditor({ template, sampleRequest, onClose, onSave, onRestore }:
         </div>
         <div>
           <label className={labelCls}>المحتوى</label>
-          <textarea rows={12} className={`${fieldCls} leading-relaxed`} value={t.body} onChange={(e) => set('body', e.target.value)} {...track('body')} />
+          <textarea rows={12} className={`${fieldCls} leading-relaxed`} value={t.body} onChange={(e) => set('body', e.target.value)} {...track('body')} onPaste={onEditorPaste} />
+          <p className="text-[10px] text-slate-400 mt-1">تقدري تنسخي جدول من Excel وتلصقيه هنا. السطور اللي بتبدأ وتنتهي بـ | هي سطور الجدول.</p>
         </div>
 
         <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
@@ -861,12 +1137,11 @@ function TemplateEditor({ template, sampleRequest, onClose, onSave, onRestore }:
             className="mb-2 px-2.5 py-1.5 rounded-lg bg-amber-100 border border-amber-300 text-[11px] font-black text-amber-900 hover:bg-amber-200 cursor-pointer">
             + إدراج سطر متكرر لكل عضوية (للإيميل اللي فيه أكتر من عضوية)
           </button>
-          <div className="flex flex-wrap gap-1.5">
-            {[...VARIABLES, ...AGGREGATE_VARIABLES].map((v) => (
-              <button type="button" key={v.key} onClick={() => insertVar(v.key)} title={`{${v.key}}`}
-                className="px-2 py-1 rounded-md bg-white border border-slate-200 hover:border-amber-300 hover:bg-amber-50 text-[10px] font-bold text-slate-700 cursor-pointer">{v.label}</button>
-            ))}
-          </div>
+          <button type="button" onClick={() => setShowTable(true)}
+            className="mb-2 mr-2 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-[11px] font-black text-slate-800 hover:bg-slate-100 cursor-pointer">
+            + إدراج جدول
+          </button>
+          <VariableChips onPick={insertVar} />
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -883,7 +1158,7 @@ function TemplateEditor({ template, sampleRequest, onClose, onSave, onRestore }:
             {sampleRequest.length === 0 && <p className="text-[11px] text-amber-700 font-bold">اختاري عضوية (أو أكتر) في صفحة الكتابة عشان المتغيرات تتعوض في المعاينة.</p>}
             <p><span className="font-black text-slate-500">إلى:</span> <span className="font-mono" dir="ltr">{applyVars(t.to, sampleRequest)}</span></p>
             <p><span className="font-black text-slate-500">الموضوع:</span> {applyVars(t.subject, sampleRequest)}</p>
-            <pre className="whitespace-pre-wrap font-sans leading-relaxed text-slate-800 pt-1 border-t border-slate-100">{applyVars(t.body, sampleRequest)}</pre>
+            <div className="pt-1 border-t border-slate-100 overflow-x-auto" dangerouslySetInnerHTML={{ __html: bodyToHtml(applyVars(t.body, sampleRequest)) }} />
           </div>
         )}
 
@@ -1056,7 +1331,7 @@ function ContactsDialog({ contacts, onClose, onChange, authHeaders }: {
 // ---------------------------------------------------------------------------
 // Sent message viewer
 // ---------------------------------------------------------------------------
-function LogDialog({ log, members, onClose, onReuse }: { log: EmailLog; members: any[]; onClose: () => void; onReuse: () => void }) {
+function LogDialog({ log, members, onClose, onReuse, onDelete }: { log: EmailLog; members: any[]; onClose: () => void; onReuse: () => void; onDelete: () => void }) {
   const ok = (log.deliveryStatus || 'sent') === 'sent';
   const row = (k: string, v: React.ReactNode) => (
     <div className="flex gap-3 text-xs py-1.5 border-b border-slate-50">
@@ -1084,9 +1359,10 @@ function LogDialog({ log, members, onClose, onReuse }: { log: EmailLog; members:
           {Array.isArray(log.attachments) && log.attachments.length > 0 &&
             row('المرفقات', log.attachments.map((a) => `${a.fileName} (${formatSize(a.size)})`).join('، '))}
         </div>
-        <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-slate-800 bg-slate-50 border border-slate-200 rounded-xl p-4 max-h-[40vh] overflow-y-auto">{log.body}</pre>
+        <div className="bg-white border border-slate-200 rounded-xl p-4 max-h-[40vh] overflow-auto" dangerouslySetInnerHTML={{ __html: bodyToHtml(log.body) }} />
         {Array.isArray(log.attachments) && log.attachments.length > 0 && <p className="text-[10px] text-slate-400">المرفقات بتتسجل بأسمائها بس، محتوى الملفات مش محفوظ.</p>}
-        <div className="flex justify-end gap-2 pt-1">
+        <div className="flex flex-wrap justify-end gap-2 pt-1">
+          <button type="button" onClick={onDelete} className="mr-auto flex items-center gap-1 px-4 py-2 rounded-xl border border-rose-200 text-xs font-bold text-rose-600 hover:bg-rose-50 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /> حذف من الصادر</button>
           <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer">إغلاق</button>
           <button type="button" onClick={onReuse} className="px-5 py-2 rounded-xl bg-neutral-900 text-amber-400 text-xs font-black cursor-pointer">{ok ? 'استخدميها كمسودة' : 'إعادة المحاولة (فتح في الكتابة)'}</button>
         </div>

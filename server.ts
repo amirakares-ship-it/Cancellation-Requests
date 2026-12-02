@@ -3939,6 +3939,20 @@ const EMAIL_MAX_RECIPIENTS = 20;
 const EMAIL_MAX_ATTACHMENTS = 10;
 const EMAIL_MAX_TOTAL_ATTACHMENT_BYTES = 20 * 1024 * 1024; // 20 MB decoded
 
+// Delete sent mails from the sent list (admin only; this removes the log entry, it can't unsend anything)
+app.post("/api/emails/delete", requireAuth, async (req, res) => {
+  const user = (req as any).user;
+  if (user.role !== "admin") return res.status(403).json({ error: "حذف البريد المرسل متاح للأدمن فقط" });
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids.map((x: any) => String(x)) : [];
+  if (ids.length === 0) return res.status(400).json({ error: "لم يتم تحديد أي رسالة" });
+  const before = (db.emailLogs || []).length;
+  db.emailLogs = (db.emailLogs || []).filter((e: any) => !ids.includes(String(e.id)));
+  const removed = before - db.emailLogs.length;
+  await saveDb();
+  logAudit(user.username, user.name, user.role, "حذف بريد مرسل", `تم حذف ${removed} رسالة من سجل البريد المرسل`);
+  res.json({ success: true, removed, emails: db.emailLogs });
+});
+
 app.post("/api/emails/send", requireAuth, async (req, res) => {
   const user = (req as any).user;
   const { requestId, requestIds, type, recipient, cc, subject, body, attachments, plainText, templateId, withSignature } = req.body;

@@ -30,21 +30,71 @@ const esc = (s: string) =>
 /** "4th District" -> "4<sup>th</sup> District" (as in the sample signature) */
 const withOrdinals = (s: string) => esc(s).replace(/(\d)(st|nd|rd|th)\b/g, '$1<sup>$2</sup>');
 
+// ---------------------------------------------------------------------------
+// Tables inside the body: consecutive lines that start and end with "|" are one table.
+//   | البند | القيمة |
+//   |---|---|            <- optional: marks the line above as the header row
+//   | مقابل الانتفاع | 2,500 |
+// ---------------------------------------------------------------------------
+export const isTableLine = (line: string): boolean => /^\s*\|.*\|\s*$/.test(line);
+
+export const parseTableRow = (line: string): string[] =>
+  line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+
+const isSeparatorRow = (cells: string[]): boolean => cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
+
+const CELL_BORDER = '1px solid #a6a6a6';
+
+function tableToHtml(lines: string[]): string {
+  const rows = lines.map(parseTableRow);
+  let header: string[] | null = null;
+  if (rows.length >= 2 && isSeparatorRow(rows[1])) {
+    header = rows[0];
+    rows.splice(0, 2);
+  }
+  const cell = (tag: 'th' | 'td', text: string) =>
+    `<${tag} style="border:${CELL_BORDER};padding:4px 10px;font-family:${FONT};font-size:11pt;text-align:right;${tag === 'th' ? 'background:#f2f2f2;font-weight:bold;' : ''}">${text === '' ? '&nbsp;' : esc(text)}</${tag}>`;
+  const head = header ? `<tr>${header.map((c) => cell('th', c)).join('')}</tr>` : '';
+  const body = rows.filter((r) => !isSeparatorRow(r)).map((r) => `<tr>${r.map((c) => cell('td', c)).join('')}</tr>`).join('');
+  return `<table dir="rtl" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:0;direction:rtl;">${head}${body}</table>`;
+}
+
 /**
  * The body: one paragraph per line, no spacing between lines, an empty line stays an empty line
- * (exactly how Outlook keeps what was typed), right-to-left, Calibri 11pt.
+ * (exactly how Outlook keeps what was typed), right-to-left, Calibri 11pt. Table lines become a real table.
  */
 export function bodyToHtml(body: string): string {
   const base = `margin:0;font-family:${FONT};font-size:11pt;`;
-  return String(body ?? '')
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .map((line) =>
-      line.trim() === ''
+  const lines = String(body ?? '').replace(/\r\n?/g, '\n').split('\n');
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (isTableLine(lines[i])) {
+      const block: string[] = [];
+      while (i < lines.length && isTableLine(lines[i])) { block.push(lines[i]); i++; }
+      i--;
+      out.push(tableToHtml(block));
+      continue;
+    }
+    out.push(
+      lines[i].trim() === ''
         ? `<p style="${base}">&nbsp;</p>`
-        : `<p dir="rtl" style="${base}text-align:right;direction:rtl;">${esc(line)}</p>`
-    )
-    .join('');
+        : `<p dir="rtl" style="${base}text-align:right;direction:rtl;">${esc(lines[i])}</p>`
+    );
+  }
+  return out.join('');
+}
+
+/** Turn text copied from Excel / Word (tab separated) into table lines. First row becomes the header. */
+export function tabsToTableMarkup(text: string): string | null {
+  const rows = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
+  while (rows.length && rows[rows.length - 1].trim() === '') rows.pop();
+  if (rows.length === 0 || !rows.some((r) => r.includes('\t'))) return null;
+  const cells = rows.map((r) => r.split('\t').map((c) => c.trim().replace(/\|/g, '/')));
+  const width = Math.max(...cells.map((c) => c.length));
+  const fmt = (r: string[]) => `| ${Array.from({ length: width }, (_, i) => r[i] ?? '').join(' | ')} |`;
+  const out = [fmt(cells[0])];
+  if (cells.length > 1) out.push(`|${Array.from({ length: width }, () => '---').join('|')}|`, ...cells.slice(1).map(fmt));
+  return out.join('\n');
 }
 
 export function hasSignature(sig: EmailSignature | null | undefined): boolean {
