@@ -181,7 +181,7 @@ export default function ChecksInquiryTab({ user, authToken }: ChecksInquiryTabPr
               <HelpCircle className="h-4 w-4" />
             </div>
             <p className="text-xs text-slate-500">
-              طلبات استفسار عن تحصيل الشيكات بتتسجل هنا لما يتعلّم "تم الاستلام" لأصل الإيصال على طلب بشيكات. الإيميل مش بيتبعت إلا بعد قبولك، ولو رفضتي مفيش إيميل بيتبعت.
+              طلبات استفسار عن تحصيل الشيكات بتتسجل هنا لما يتعلّم "تم الاستلام" لأصل الإيصال على طلب بشيكات. الإيميل مش بيتبعت إلا بعد قبولك.
             </p>
           </div>
           <button
@@ -356,7 +356,7 @@ export default function ChecksInquiryTab({ user, authToken }: ChecksInquiryTabPr
             <textarea
               value={rejectionReason}
               onChange={(e) => setRejectionReason(e.target.value)}
-              placeholder="اكتبي سبب الرفض هنا..."
+              placeholder="اكتب سبب الرفض هنا..."
               rows={3}
               className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-rose-400"
             />
