@@ -292,7 +292,7 @@ export default function FirstManagerHub({
                 className="flex items-center gap-2 px-3.5 py-2 bg-slate-700 hover:bg-slate-600 text-amber-300 font-bold text-xs rounded-xl border border-slate-600 transition-colors shadow-xs cursor-pointer"
               >
                 <Download className="w-4 h-4" />
-                <span>تصدير Excel ({filteredRequests.length})</span>
+                <span> Excel ({filteredRequests.length})</span>
               </button>
             )}
 
