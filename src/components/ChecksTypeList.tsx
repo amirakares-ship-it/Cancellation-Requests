@@ -470,7 +470,7 @@ export default function ChecksTypeList({ user, authToken, checkType, onDataChang
         {isLoading ? (
           <div className="text-center py-12 text-xs text-slate-400 font-bold">جارِ التحميل...</div>
         ) : filteredRows.length === 0 ? (
-          <div className="text-center py-12 text-xs text-slate-400 font-bold">مفيش {label} لسه.</div>
+          <div className="text-center py-12 text-xs text-slate-400 font-bold"> {label} لا يوجد.</div>
         ) : (
           <TableScrollWrapper>
             <table className="w-full text-xs">
