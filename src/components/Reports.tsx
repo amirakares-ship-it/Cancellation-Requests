@@ -194,7 +194,7 @@ const Reports: React.FC<ReportsProps> = ({ requests, dropdowns, committees, auth
 
         let msg = `تم رفع الدفعة وتحديث مديونية ${backendData.updatedCount} طلب بنجاح (بإجمالي ${backendData.totalDebtAmount ? backendData.totalDebtAmount.toLocaleString() : 0} ج.م).`;
         if (backendData.notFoundCount > 0) {
-          msg += ` تنبيه: ${backendData.notFoundCount} رقم عضوية غير مسجل بالمنظومة.`;
+          msg += ` تنبيه: ${backendData.notFoundCount} رقم عضوية غير مسجل .`;
         }
         if (backendData.rejectedDebtCount > 0) {
           const names = (backendData.rejectedDebtList || [])
@@ -262,7 +262,7 @@ const Reports: React.FC<ReportsProps> = ({ requests, dropdowns, committees, auth
   const [sarkyDate, setSarkyDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const handleDownloadSarky = () => {
     if (!sarkyDate) {
-      alert('من فضلك اختاري التاريخ أولًا.');
+      alert('من فضلك اختار التاريخ أولًا.');
       return;
     }
     const sentOnDate = requests.filter((r) => {
@@ -345,7 +345,7 @@ const Reports: React.FC<ReportsProps> = ({ requests, dropdowns, committees, auth
   };
 
   const handleDeleteSettlement = async (batch: SettlementBatchListItem) => {
-    const confirmed = window.confirm(`هل أنت متأكدة من حذف تقرير مخالصة الإلغاءات الخاص بـ "${batch.companyName}"؟`);
+    const confirmed = window.confirm(`هل أنت متأكد من حذف تقرير مخالصة الإلغاءات الخاص بـ "${batch.companyName}"؟`);
     if (!confirmed) return;
 
     setDeletingSettlementId(batch.id);
@@ -473,7 +473,7 @@ const Reports: React.FC<ReportsProps> = ({ requests, dropdowns, committees, auth
                 <optgroup key={year} label={`سنة ${year}`}>
                   {yearCommittees.map((c) => (
                     <option key={c.id} value={c.number}>
-                      لجنة {c.number} {c.status === 'open' ? '- مفتوحة' : '- معتمدة'}
+                      لجنة {c.number}
                     </option>
                   ))}
                 </optgroup>
@@ -610,7 +610,6 @@ const Reports: React.FC<ReportsProps> = ({ requests, dropdowns, committees, auth
             <div>
               <h3 className="text-sm font-black text-slate-800">سجل مخالصة الإلغاءات</h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                بتتحفظ تلقائيًا لما تحدّدي عضويات شركات دفعة واحدة (Bulk) وتغيّر حالتها لـ "ملغاة" من صفحة تحديد وتحديث حالة الإلغاء -- تقرير منفصل لكل شركة.
               </p>
             </div>
           </div>
@@ -667,7 +666,7 @@ const Reports: React.FC<ReportsProps> = ({ requests, dropdowns, committees, auth
                         type="button"
                         onClick={() => handleDeleteSettlement(b)}
                         disabled={deletingSettlementId === b.id}
-                        title="حذف تقرير مخالصة الإلغاءات دي من السجل"
+                        title="حذف تقرير مخالصة الإلغاءات "
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 disabled:opacity-50 text-rose-700 border border-rose-200 font-bold rounded-lg transition-all cursor-pointer"
                       >
                         {deletingSettlementId === b.id ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
