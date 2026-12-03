@@ -478,7 +478,6 @@ export default function AdvanceReceipts({ requests, user, onUpdateReceiptStatus,
         {/* Request Count and Reset */}
         <div className="flex justify-between items-center pt-2 border-t border-slate-100 text-xxs font-bold text-slate-400">
           <div>
-            عرض {filteredRequests.length} من أصل {requests.length} طلبات إلغاء
           </div>
           {(selectedRequestStatuses.length > 0 || selectedPaymentMethods.length > 0 || selectedCommittees.length > 0 || selectedClubs.length > 0 || receiptFilters.length > 0 || searchQuery.trim() !== '') && (
             <button
