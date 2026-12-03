@@ -38,7 +38,7 @@ interface CheckRow {
 }
 
 function StatusBadge({ status }: { status: string | null }) {
-  if (!status) return <span className="text-slate-300">غير مربوط</span>;
+  if (!status) return <span className="text-slate-300">لا يوجد بيانات</span>;
   const cls =
     status === 'Cancelled' ? 'bg-amber-100 text-amber-800 border-amber-200' :
     status === 'Revoked' ? 'bg-sky-100 text-sky-800 border-sky-200' :
@@ -277,7 +277,7 @@ export default function ChecksTypeList({ user, authToken, checkType, onDataChang
         'رقم العضوية': r.membershipNumber || '',
         'طريقة الدفع': r.paymentMethod || '',
         'رقم الموبايل': r.mobileNumber || '',
-        'حالة الطلب': r.requestStatus ? translateStatus(r.requestStatus) : 'غير مربوط',
+        'حالة الطلب': r.requestStatus ? translateStatus(r.requestStatus) : 'لا يوجد بيانات',
       };
       if (checkType === 'advance') {
         base['تاريخ استحقاق الشيك'] = r.checkDueDate ? formatDateCustom(r.checkDueDate) : '';
@@ -319,7 +319,7 @@ export default function ChecksTypeList({ user, authToken, checkType, onDataChang
             <p className="text-xs text-slate-400 mt-0.5">
               {isAdmin
                 ? 'ارفع شيت الشيكات وهيترابط تلقائيًا بالطلبات عن طريق رقم العميل.'
-                : 'الشيكات الخاصة بنادي فرعك بس.'}
+                : 'الشيكات الخاصة بالنادى فقط.'}
             </p>
           </div>
 
