@@ -450,7 +450,7 @@ export default function FirstManagerHub({
               </span>
             </div>
             <div>
-              <h3 className={`text-xs font-bold ${activeView === 'sent' ? 'text-white' : 'text-slate-900'}`}>إجمالي المحال للمدير الأول</h3>
+              <h3 className={`text-xs font-bold ${activeView === 'sent' ? 'text-white' : 'text-slate-900'}`}>إجمالي المرسل للمدير </h3>
             </div>
             {activeView === 'sent' && (
               <div className="mt-2.5 pt-2 border-t border-slate-700 flex items-center gap-1 text-[10px] font-bold text-amber-300">
