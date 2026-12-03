@@ -67,7 +67,7 @@ const DEFAULT_DB = {
     {
       id: "admin",
       username: "admin",
-      name: "أدمن النظام (المركز الرئيسي)",
+      name: "Admin",
       role: "admin",
       firstLogin: false,
       passwordChanged: true,
@@ -96,7 +96,7 @@ const DEFAULT_DB = {
     {
       id: "international_maadi",
       username: "international_maadi",
-      name: "مسؤول العضويات الدولية (نادي المعادي)",
+      name: "مسؤول العضويات الدولية ",
       role: "international_user",
       club: "Maadi",
       firstLogin: true,
@@ -145,11 +145,11 @@ const DEFAULT_DB = {
       "مشكلة مع نظام النادى",
       "شكاوى الاعضاء على مواقع التواصل الاجتماعى",
       "تأخر افتتاح نادى الشروق",
-      "Other"
+      "اسباب اخرى"
     ],
     committeeResults: ["Accepted", "Rejected", "Pending"],
     cancellationStatuses: ["Pending", "Cancelled", "Revoked", "Deletion", "Rejected"],
-    exceptions: ["لا يوجد", "حالة انسانية", "جهة سيادية", "حل مشكلة", "بدون رد اى مبلغ"],
+    exceptions: ["لا يوجد", "حالة انسانية", "جهة سيادية", "حل مشكلة", "بدون رد اى مبلغ","اقل من شهر"],
     currencies: ["جم", "ريال سعودى", "دولار"],
     documentTypes: [
       "طلب الإلغاء الموقع",
@@ -159,12 +159,7 @@ const DEFAULT_DB = {
       "مذكرة فقد",
       "حافظة شيكات",
       "رقم الحساب",
-      "إيصال سداد / مخالصة",
-      "إقرار وتنازل معتمد",
       "تقرير طبي / مستندات استثناء",
-      "ملف مراجعة الإدارة المالية",
-      "شيكات / مستندات بنكية",
-      "استمارة الاشتراك الأصلية",
       "أخرى"
     ]
   },
@@ -5611,14 +5606,14 @@ app.post("/api/send-checks-requests/:id/decision", requireAuth, async (req, res)
   const ccParsed = parseEmailList(ccRaw);
   const badAddr = [...toParsed.invalid, ...ccParsed.invalid];
   if (toParsed.list.length === 0) {
-    return res.status(422).json({ error: "لا يوجد إيميل مستلم مضبوط لهذا النوع من الشيكات -- من فضلك اضبطيه أولًا." });
+    return res.status(422).json({ error: "لا يوجد إيميل مستلم مضبوط لهذا النوع من الشيكات -- من فضلك اضبطه أولًا." });
   }
   if (badAddr.length > 0) {
     return res.status(400).json({ error: `عناوين بريد غير صحيحة: ${badAddr.join("، ")}` });
   }
   const transporter = getMailer();
   if (!transporter) {
-    return res.status(422).json({ error: "إعدادات SMTP غير مكتملة -- من فضلك اضبطيها من صفحة الإعدادات أولًا." });
+    return res.status(422).json({ error: "إعدادات SMTP غير مكتملة -- من فضلك اضبطها من صفحة الإعدادات أولًا." });
   }
 
   const memberName = linkedRequest?.memberName || "—";
