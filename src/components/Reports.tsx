@@ -473,7 +473,7 @@ const Reports: React.FC<ReportsProps> = ({ requests, dropdowns, committees, auth
                 <optgroup key={year} label={`سنة ${year}`}>
                   {yearCommittees.filter((c) => c.status === 'approved').map((c) => (
                     <option key={c.id} value={c.number}>
-                      لجنة {c.number} {c.status === 'approved' ? '- معتمدة' : ''}
+                      لجنة {c.number} {c.status === 'Accepted' ? '- معتمدة' : ''}
                     </option>
                   ))}
                 </optgroup>
