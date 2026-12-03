@@ -958,7 +958,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                           {getLabel('memberName', 'اسم العضو (ثلاثي على الأقل)')} <span className="text-rose-500">*</span>
                         </span>
                         <span className="text-xxs text-slate-400 font-normal">
-                          (عربي فقط - 3 مقاطع على الأقل)
+                          (عربي فقط - الاسم ثلاثى على الأقل)
                         </span>
                       </label>
                       <div className="relative">
@@ -971,7 +971,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                             // Allow Arabic letters, spaces, and parenthesis for re-review tag
                             setMemberName(val.replace(/[^\u0600-\u06FF\s\(\)]/g, ''));
                           }}
-                          placeholder="أدخل الاسم ثلاثياً بالعربية (مثال: محمود صبحي إبراهيم)"
+                          placeholder="أدخل الاسم ثلاثياً بالعربية "
                           className={`w-full text-xs bg-slate-50 border rounded-lg p-2.5 pl-8 focus:outline-none focus:ring-2 font-medium text-slate-800 transition-colors ${
                             hasStartedTyping && isComplete
                               ? 'border-emerald-300 focus:border-emerald-500 focus:ring-emerald-200'
@@ -1006,7 +1006,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                               <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                               {pureMemberNameWords.length === 1
                                 ? 'مطلوب إدخال الاسم ثلاثياً (تم إدخال كلمة واحدة فقط)'
-                                : 'مطلوب إدخال الاسم ثلاثياً (تم إدخال كلمتين، يرجى إدخال اسم الجد/العائلة)'}
+                                : 'مطلوب إدخال الاسم ثلاثياً (تم إدخال كلمتين فقط)'}
                             </span>
                           )}
                         </div>
@@ -1108,9 +1108,9 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                     <Layers className="h-4 w-4 text-amber-500" />
-                    {getLabel('cancellationCommittee', 'لجنة إلغاء العضويات (Cancellation Committee)')}
+                    {getLabel('لجنة إلغاء العضويات (Cancellation Committee)')}
                   </span>
-                  <span className="text-[10px] text-slate-400 font-medium">تحدد تلقائياً بواسطة الأدمن المركزي للفرع</span>
+                  <span className="text-[10px] text-slate-400 font-medium">تحدد تلقائياً </span>
                 </div>
                 {user.role === 'admin' ? (
                   <div className="grid grid-cols-2 gap-4">
@@ -1179,7 +1179,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                     required
                     value={accountNumber}
                     onChange={(e) => setAccountNumber(e.target.value)}
-                    placeholder="أدخل رقم الحساب البنكي تحويل الفروقات"
+                    placeholder="أدخل رقم الحساب البنكي"
                     className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-amber-400"
                   />
                 </div>
@@ -1206,8 +1206,8 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                     (paymentMethod === 'ABK' || paymentMethod === 'المشرق')
                       ? `أدخل اسم صاحب القرض / ${paymentMethod}...`
                       : isCompanyPaymentMethod(paymentMethod)
-                      ? "أدخل اسم الشركة / جهة التمويل..."
-                      : "أدخل اسم الجهة أو الشركة إن وجد..."
+                      ? "ادخل اسم صاحب القرض..."
+                      : "ادخل اسم العضو الاساسى..."
                   }
                   className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-amber-400"
                 />
@@ -1238,7 +1238,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                   type="text"
                   value={documents}
                   onChange={(e) => setDocuments(e.target.value)}
-                  placeholder="مثال: البطاقة + إقرار التنازل + إيصالات الدفع"
+                  placeholder="مثال: تقرير طبى + استقالة + شهادة وفاة"
                   className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-amber-400"
                 />
               </div>
@@ -1274,7 +1274,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
 
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  {getLabel('salesPerson', 'اسم موظف المبيعات المسؤول')} <span className="text-slate-500 font-normal">(الاسم ثنائي)</span> <span className="text-rose-500">*</span>
+                  {getLabel('salesPerson', 'اسم موظف المبيعات ')} <span className="text-slate-500 font-normal">(الاسم ثنائي)</span> <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
@@ -1284,7 +1284,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                     const value = e.target.value.replace(/[^\u0600-\u06FF\s]/g, '');
                     setSalesPerson(value);
                   }}
-                  placeholder="مثال: محمد أحمد"
+                  placeholder="مثال: محمد احمد"
                   className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-amber-400 font-bold text-slate-800"
                 />
               </div>
@@ -1302,13 +1302,13 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
             <div className="grid grid-cols-1 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  {getLabel('clubNote', 'الملاحظات (ملاحظات مسؤول الفرع / النادي)')}
+                  {getLabel('clubNote', 'الملاحظات (ملاحظات مسؤول النادي)')}
                 </label>
                 <textarea
                   rows={2}
                   value={clubNote}
                   onChange={(e) => setClubNote(e.target.value)}
-                  placeholder="أدخل أي ملاحظات خاصة بتسلم أصل العضوية أو الإيصالات أو تفاصيل الفرع..."
+                  placeholder="أدخل أي ملاحظات خاصة بالطلب او استثناء مطلوب..."
                   className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-amber-400 text-slate-800"
                 />
               </div>
@@ -1325,14 +1325,14 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                         {getLabel('adminNote', 'ملاحظات الادمن')}
                       </span>
                       <span className="text-xxs text-amber-800/70 font-normal">
-                        (مراجعة الإدارة المالية / المقر الرئيسي)
+                        (مراجعة الادمن)
                       </span>
                     </label>
                     <textarea
                       rows={2}
                       value={adminNote}
                       onChange={(e) => setAdminNote(e.target.value)}
-                      placeholder="أدخل ملاحظات الأدمن أو مراجع الإدارة المالية..."
+                      placeholder="أدخل ملاحظات الأدمن..."
                       className="w-full text-xs bg-white border border-amber-200/80 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-amber-400 text-slate-800"
                     />
                   </div>
@@ -1384,7 +1384,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                         }}
                         className="w-full text-xs bg-white border border-slate-200 rounded-lg p-2.5 font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400 cursor-pointer"
                       >
-                        {(dropdowns?.exceptions || ["لا يوجد", "حالة انسانية", "جهة سيادية", "حل مشكلة", "بدون رد اى مبلغ"]).map((ex: string) => (
+                        {(dropdowns?.exceptions || ["لا يوجد", "حالة انسانية", "جهة سيادية", "حل مشكلة", "بدون رد اى مبلغ","اقل من شهر","بدون خصم مصاريف ادارية"]).map((ex: string) => (
                           <option key={ex} value={ex}>{ex}</option>
                         ))}
                       </select>
@@ -1565,7 +1565,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
             </div>
 
             <p className="text-xs text-slate-500">
-              يمكنك رفع استمارة طلب الإلغاء الموقعة، وصور بطاقة الرقم القومي، وإيصالات السداد، والتقارير الطبية/الاستثناءات بصيغة صور أو ملفات PDF.
+              يمكنك رفع استمارة طلب الإلغاء الموقعة، والتقارير الطبية/الاستثناءات بصيغة صور أو ملفات PDF.
             </p>
 
             {/* Dropzone */}
@@ -1649,7 +1649,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                             {isLocked ? (
                               <span 
                                 className="p-1.5 text-slate-400 cursor-not-allowed"
-                                title="تمت مراجعة الطلب بواسطة الأدمن (Reviewed) - المستند محمي ولا يمكن حذفه"
+                                title="تمت مراجعة الطلب  (Reviewed) - المستند محمي ولا يمكن حذفه"
                               >
                                 <Lock className="w-4 h-4" />
                               </span>
@@ -1678,10 +1678,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                             >
                               <option value="طلب الإلغاء الموقع">طلب الإلغاء الموقع</option>
                               <option value="صورة بطاقة الرقم القومي">صورة بطاقة الرقم القومي</option>
-                              <option value="إيصال سداد / مخالصة">إيصال سداد / مخالصة</option>
-                              <option value="إقرار وتنازل معتمد">إقرار وتنازل معتمد</option>
-                              <option value="تقرير طبي / مستندات استثناء">تقرير طبي / مستندات استثناء</option>
-                              <option value="شيكات / مستندات بنكية">شيكات / مستندات بنكية</option>
+                              <option value="تقرير طبي ">تقرير طبي / مستندات استثناء</option>
                               <option value="أخرى">أخرى</option>
                             </select>
                           </div>
@@ -1838,7 +1835,6 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                 </div>
               </div>
               <p className="text-[10px] text-slate-400 -mt-1">
-                اكتبي الإجمالي وهيروح لـ "غير المسددة"، وأي مبلغ مسدد بيتخصم منها والإجمالي بيفضل زي ما هو. الخانات التلاتة تتعدل يدوي.
               </p>
               {checksTotal > 0 && checksTotal !== checksPaid + checksUnpaid && (
                 <p className="text-[10px] font-bold text-amber-700 -mt-1">
@@ -1991,7 +1987,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                   {/* البيانات المترتبة على طريقة الدفع */}
                   <div className="space-y-1.5 pt-1">
                     <div className="flex justify-between border-b border-neutral-800/80 pb-1.5">
-                      <span className="text-neutral-400">إجمالي قيمة الاشتراك بالعقد:</span>
+                      <span className="text-neutral-400">إجمالي قيمة الاشتراك :</span>
                       <span className="font-mono font-bold text-slate-100">{liveCalcs.subscriptionValue.toLocaleString()} ج.م</span>
                     </div>
 
@@ -2023,7 +2019,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                           <span className="font-mono font-bold text-emerald-400">{checksPaid.toLocaleString()} ج.م</span>
                         </div>
                         <div className="flex justify-between border-b border-neutral-800/80 pb-1.5">
-                          <span className="text-neutral-400">إجمالي الشيكات الغير مسددة (تُلغى):</span>
+                          <span className="text-neutral-400">إجمالي الشيكات الغير مسددة :</span>
                           <span className="font-mono font-bold text-rose-400">{checksUnpaid.toLocaleString()} ج.م</span>
                         </div>
                       </>
@@ -2046,7 +2042,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                     </div>
 
                     <div className="flex justify-between text-neutral-300">
-                      <span>• مقابل الانتفاع المحسوب:</span>
+                      <span>• مقابل الانتفاع :</span>
                       <span className="font-mono font-semibold">
                         {liveCalcs.usageFee.toLocaleString()} ج.م
                         {useUsageOverride && <span className="text-amber-400 text-[10px] mr-1">(تعديل يدوي)</span>}
@@ -2069,7 +2065,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                     {/* مبلغ الاسترداد / مديونية الجهة الممولة */}
                     <div className="bg-amber-400/10 border border-amber-400/20 p-3 rounded-xl">
                       <div className="text-[10px] text-amber-300/80 font-bold mb-0.5">
-                        {formIsCompany ? 'مديونية الشركة / الجهة الممولة:' : formIsABK ? 'مبلغ الاسترداد (المسترد للبنك):' : 'مبلغ الاسترداد الإجمالي (قيمة الشيك الصافي):'}
+                        {formIsCompany ? 'مديونية شركة التمويل:' : formIsABK ? 'مبلغ الاسترداد (المسترد للبنك):' : 'مبلغ الاسترداد  (قيمة الشيك المصدر):'}
                       </div>
                       <div className="text-base font-black text-amber-400 font-mono">
                         {formRefundAmountDisplay}
@@ -2080,7 +2076,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
                     {showRefundToClientBox && (
                       <div className="bg-emerald-500/10 border border-emerald-500/20 p-3 rounded-xl">
                         <div className="text-[10px] text-emerald-300/80 font-bold mb-0.5">
-                          المبلغ المرتجع للعميل (صافي مستحق الصرف):
+                          امبلغ الرد للعميل :
                         </div>
                         <div className="text-base font-black text-emerald-400 font-mono">
                           {formRefundToClientDisplay}
