@@ -253,7 +253,7 @@ export default function RequestsList({
         });
         const data = await res.json();
         if (!res.ok || data.error) {
-          throw new Error(data.error || 'فشلت معالجة قرار المدير المالي الأول');
+          throw new Error(data.error || 'فشلت معالجة قرار المدير ');
         }
         if (onRefresh) onRefresh();
       }
@@ -449,12 +449,12 @@ export default function RequestsList({
           {/* Club Filter -- shown for every role now (previously hidden
               specifically for 'club' role users). */}
           <div>
-            <label className="block text-xs text-slate-400 mb-1">الفرع / النادي</label>
+            <label className="block text-xs text-slate-400 mb-1"> النادي</label>
             <MultiSelect
-              options={[{ label: '(بدون نادي / فاضي)', value: EMPTY_CLUB_FILTER_VALUE }, ...dropdowns.clubs]}
+              options={[{ label: '(Null)', value: EMPTY_CLUB_FILTER_VALUE }, ...dropdowns.clubs]}
               selected={selectedClubs}
               onChange={setSelectedClubs}
-              placeholder="كل الفروع"
+              placeholder="كل الاندية"
             />
           </div>
 
@@ -500,7 +500,7 @@ export default function RequestsList({
               options={committeeYearOptions.map(yr => ({ label: `سنة ${yr}`, value: yr }))}
               selected={selectedCommitteeYears}
               onChange={setSelectedCommitteeYears}
-              placeholder="كل سنوات اللجان"
+              placeholder="كل السنوات "
             />
           </div>
 
@@ -542,7 +542,7 @@ export default function RequestsList({
                 className="flex items-center gap-1.5 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-black text-xs rounded-lg transition-colors cursor-pointer shadow-sm active:scale-95"
               >
                 <Trash2 className="w-4 h-4" />
-                <span>مسح الطلبات المحددة ({selectedIds.length})</span>
+                <span>حذف الطلبات المحددة ({selectedIds.length})</span>
               </button>
             )}
 
@@ -784,7 +784,7 @@ export default function RequestsList({
                             type="button"
                             onClick={() => setStatementTarget(r)}
                             className="p-1.5 text-xxs font-black rounded-md flex items-center gap-1 cursor-pointer transition-colors bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 shadow-2xs"
-                            title="عرض كشف الحساب التفصيلي والتسوية المالية"
+                            title="عرض كشف الحساب التفصيلي "
                           >
                             <FileText className="h-3.5 w-3.5 text-amber-600" />
                             <span className="hidden xl:inline">كشف الحساب</span>
@@ -799,7 +799,7 @@ export default function RequestsList({
                                 ? 'bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-300'
                                 : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200'
                             }`}
-                            title={`المستندات والمرفقات الرسمية (${(r.attachments || []).length} مرفق)`}
+                            title={`المستندات والمرفقات  (${(r.attachments || []).length} مرفق)`}
                           >
                             <Paperclip className={`h-3.5 w-3.5 ${(r.attachments || []).length > 0 ? 'text-purple-600' : 'text-slate-400'}`} />
                             <span>{(r.attachments || []).length > 0 ? `${r.attachments.length} مرفق` : '+ مستند'}</span>
@@ -811,7 +811,7 @@ export default function RequestsList({
                               type="button"
                               onClick={() => onSendToFirstManager(r.id)}
                               className="p-1.5 text-xxs font-bold rounded-md flex items-center gap-1 cursor-pointer transition-colors bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-300 shadow-2xs"
-                              title="إرسال وإرفاق مستندات PDF للمدير الأول للاعتماد (>3 شهور)"
+                              title="إرسال وإرفاق مستندات PDF للمدير للاعتماد (>3 شهور)"
                             >
                               <FileUp className="h-3.5 w-3.5 text-sky-600" />
                               <span className="hidden xl:inline">{r.firstManagerPdfUrl ? 'تم الإرسال للمدير' : 'إرسال للمدير'}</span>
@@ -1202,7 +1202,7 @@ export default function RequestsList({
                     rows={3}
                     value={editedRejectionReason}
                     onChange={(e) => setEditedRejectionReason(e.target.value)}
-                    placeholder="اكتب سبب الرفض الحقيقي هنا (مثال: عدم استيفاء الأوراق، تجاوز المدة القانونية، إلخ)..."
+                    placeholder="اكتب سبب الرفض هنا (مثال: عدم استيفاء الأوراق، تجاوز المدة القانونية، إلخ)..."
                     className="w-full bg-white border border-rose-300 rounded-xl p-2.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-400 font-sans shadow-inner"
                     autoFocus
                   />
