@@ -243,10 +243,9 @@ export default function CompanyAndABKDebtsManager({
         <div>
           <h2 className="text-base font-black text-slate-800 flex items-center gap-2">
             <Building2 className="h-6 w-6 text-emerald-600" />
-            <span>إدارة وتحديث مديونيات البنوك (ABK) والشركات واحتساب الفروق</span>
+            <span>إدارة وتحديث مديونيات البنوك (ABK) والشركات</span>
           </h2>
           <p className="text-xs text-slate-500 mt-1">
-            اختر إدخال واحتساب مديونية البنك الأهلي الكويتي (ABK) والشركات يدوياً، أو رفع ملف إكسل مجمع لجميع العضويات.
           </p>
         </div>
 
@@ -389,7 +388,7 @@ export default function CompanyAndABKDebtsManager({
 
               {/* Payment Method Selector */}
               <div>
-                <label className="block text-slate-500 font-bold mb-1">اختيار الجبهة / طريقة الدفع</label>
+                <label className="block text-slate-500 font-bold mb-1">طريقة الدفع</label>
                 <select
                   value={paymentMethodFilter}
                   onChange={(e) => setPaymentMethodFilter(e.target.value)}
@@ -406,7 +405,7 @@ export default function CompanyAndABKDebtsManager({
 
               {/* Club Filter */}
               <div>
-                <label className="block text-slate-500 font-bold mb-1">النادي / الفرع</label>
+                <label className="block text-slate-500 font-bold mb-1">النادي </label>
                 <select
                   value={clubFilter}
                   onChange={(e) => setClubFilter(e.target.value)}
@@ -485,7 +484,7 @@ export default function CompanyAndABKDebtsManager({
               <div className="flex items-center gap-3">
                 <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-2">
                   <Calculator className="h-4 w-4 text-amber-500" />
-                  <span>جدول إدخال مديونيات البنك الأهلي الكويتي (ABK) وحساب فروق المديونية ({eligibleRequests.length})</span>
+                  <span>جدول إدخال المديونيات({eligibleRequests.length})</span>
                 </h3>
                 {selectedIds.length > 0 && (
                   <span className="inline-flex items-center gap-2 px-3 py-1 bg-amber-100 text-amber-950 text-xs font-black rounded-lg border border-amber-300">
@@ -544,7 +543,7 @@ export default function CompanyAndABKDebtsManager({
                   {eligibleRequests.length === 0 ? (
                     <tr>
                       <td colSpan={11} className="text-center py-12 text-slate-400 font-bold">
-                        لا توجد عضويات تطابق معايير البحث المحددة.
+                        لا توجد عضويات تطابق شروط البحث المحددة.
                       </td>
                     </tr>
                   ) : (
@@ -744,7 +743,7 @@ export default function CompanyAndABKDebtsManager({
           <div className="bg-sky-50 border border-sky-200 text-sky-800 rounded-xl p-4 text-xs font-bold flex items-center gap-2.5">
             <Info className="h-5 w-5 shrink-0 text-sky-600" />
             <span>
-              رفع شيت مديونيات الشركات والبنوك بقى بس من صفحة "التقارير" (Reports) -- عشان كل رفعة تتسجل وتتربط بالشركة واللجنة، ويكون فيه سجل كامل يقدر حد يرجع فيه ويلغي أي رفعة غلط.
+              رفع شيت مديونيات الشركات بقى بس من صفحة "التقارير" (Reports) -- عشان كل رفعة تتسجل وتتربط بالشركة واللجنة، ويكون فيه سجل كامل يقدر حد يرجع فيه ويلغي أي رفعة غلط.
             </span>
           </div>
 
@@ -752,7 +751,7 @@ export default function CompanyAndABKDebtsManager({
             <div className="p-6 border-2 border-dashed border-amber-300 rounded-2xl text-center hover:border-amber-400 transition-colors bg-amber-50/30 flex flex-col justify-between max-w-xl mx-auto">
               <div>
                 <FileSpreadsheet className="h-8 w-8 text-amber-500 mx-auto mb-2" />
-                <span className="block text-xs font-bold text-slate-800 mb-1">استيراد كشف الطلبات القديمة/التاريخية (.xlsx)</span>
+                <span className="block text-xs font-bold text-slate-800 mb-1">استيراد كشف الطلبات القديمة (.xlsx)</span>
                 <span className="block text-xxs text-slate-500 mb-4">رفع شيت إكسل بنفس أعمدة وتنسيق تقرير التصدير لدمج السجلات القديمة تلقائيًا</span>
               </div>
               <div>
@@ -833,20 +832,20 @@ export default function CompanyAndABKDebtsManager({
 
               <div className="space-y-1.5 bg-slate-50/50 p-3 rounded-xl border border-slate-200">
                 <div className="flex justify-between py-1 border-b border-slate-200/60 font-bold text-slate-700">
-                  <span>1. قيمة القرض / التحويلة الأصلية:</span>
+                  <span>1. قيمة التحويلة :</span>
                   <span className="font-mono text-slate-900 font-black">{(detailTarget.transferValue || 0).toLocaleString()} {detailTarget.currency || 'ج.م'}</span>
                 </div>
 
                 {/* Discounts */}
                 <div className="py-1 space-y-1">
-                  <span className="font-bold text-rose-800 block text-xxs">2. مبالغ الاستقطاع والخصم:</span>
+                  <span className="font-bold text-rose-800 block text-xxs">2. مبالغالخصم:</span>
                   <div className="pr-3 text-xxs space-y-1 text-slate-600">
                     <div className="flex justify-between">
                       <span>• المصاريف الإدارية:</span>
                       <span className="font-mono font-bold text-rose-700">{(detailTarget.adminFees || 0).toLocaleString()} {detailTarget.currency || 'ج.م'}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span>• مقابل الانتفاع (الاستهلاك):</span>
+                      <span>• مقابل الانتفاع :</span>
                       <span className="font-mono font-bold text-rose-700">{(detailTarget.usageFee || 0).toLocaleString()} {detailTarget.currency || 'ج.م'}</span>
                     </div>
                     {detailTarget.visaFees2Percent ? (
@@ -864,7 +863,7 @@ export default function CompanyAndABKDebtsManager({
 
                 {/* Refund */}
                 <div className="flex justify-between py-2 border-t border-b border-slate-200/60 font-black text-emerald-800 bg-emerald-50 p-2 rounded-lg my-1">
-                  <span>3. مبلغ الاسترداد (صافي المبلغ المسترد):</span>
+                  <span>3. مبلغ الاسترداد :</span>
                   <span className="font-mono text-sm">
                     {typeof detailTarget.refundAmount === 'number' 
                       ? `${detailTarget.refundAmount.toLocaleString()} ${detailTarget.currency || 'ج.م'}` 
@@ -895,7 +894,7 @@ export default function CompanyAndABKDebtsManager({
                       diff < 0 ? 'bg-rose-100 text-rose-900 border-rose-300' :
                       'bg-slate-100 text-slate-800 border-slate-300'
                     }`}>
-                      <span>5. فرق المديونية النهائي:</span>
+                      <span>5. فرق المديونية :</span>
                       <span className="font-mono text-sm">
                         {debtNum <= 0 ? 'بانتظار إدخال المديونية' : `${diff > 0 ? '+' : ''}${diff.toLocaleString()} ${detailTarget.currency || 'ج.م'}`}
                       </span>
