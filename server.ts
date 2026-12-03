@@ -371,7 +371,7 @@ const DEFAULT_DB = {
     {
       id: "log-1",
       username: "admin",
-      name: "أدمن النظام (المركز الرئيسي)",
+      name: "أدمن",
       role: "admin",
       action: "System Initialization",
       details: "تم تهيئة وتدشين نظام إلغاء العضويات لوادي دجلة بنجاح",
