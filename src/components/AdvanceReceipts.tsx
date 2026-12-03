@@ -283,7 +283,6 @@ export default function AdvanceReceipts({ requests, user, onUpdateReceiptStatus,
             <span>إيصالات مقدم العضويات الملغاة</span>
           </h2>
           <p className="text-xs text-slate-400 mt-1">
-            متابعة استلام أصول الإيصالات وصيغ التنازل الورقية الموقعة من الأعضاء وتأكيد أرشفة الملفات بالخزينة
           </p>
         </div>
 
@@ -295,7 +294,7 @@ export default function AdvanceReceipts({ requests, user, onUpdateReceiptStatus,
             className="flex items-center gap-2 px-4 py-2 bg-amber-400 hover:bg-amber-500 disabled:bg-slate-200 disabled:text-slate-400 text-neutral-950 font-black text-xs rounded-xl shadow-md transition-all cursor-pointer"
           >
             <Download className="w-4 h-4" />
-            <span>تصدير تقرير أصول الإيصالات ({filteredRequests.length})</span>
+            <span> تقرير الإيصالات ({filteredRequests.length})</span>
           </button>
         )}
       </div>
@@ -304,7 +303,7 @@ export default function AdvanceReceipts({ requests, user, onUpdateReceiptStatus,
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex items-center justify-between">
           <div className="space-y-1">
-            <span className="text-xs font-bold text-slate-400 block">إجمالي ملفات الإلغاء</span>
+            <span className="text-xs font-bold text-slate-400 block">إجمالي طلبات الإلغاء</span>
             <span className="text-2xl font-black text-slate-800">{stats.total}</span>
           </div>
           <div className="w-12 h-12 rounded-full bg-slate-50 flex items-center justify-center text-slate-500 font-bold text-lg">
@@ -353,7 +352,7 @@ export default function AdvanceReceipts({ requests, user, onUpdateReceiptStatus,
               className="px-3.5 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-white rounded-lg text-xs font-bold transition-all disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4 text-amber-400" />
-              <span>تأكيد استلام الأصل الورقي للمحدد</span>
+              <span>تأكيد استلام الأصل للمحدد</span>
             </button>
             <button
               onClick={() => handleBulkUpdateReceiptStatus(false)}
@@ -454,7 +453,7 @@ export default function AdvanceReceipts({ requests, user, onUpdateReceiptStatus,
                 options={clubsList}
                 selected={selectedClubs}
                 onChange={setSelectedClubs}
-                placeholder="كل الفروع / النوادي"
+                placeholder="كل الاندية"
               />
             </div>
           ) : (
@@ -524,7 +523,7 @@ export default function AdvanceReceipts({ requests, user, onUpdateReceiptStatus,
                 <th className="py-3 px-4 text-center">تاريخ الطلب</th>
                 <th className="py-3 px-4 text-center">حالة الإلغاء</th>
                 <th className="py-3 px-4 text-center">تاريخ حالة الإلغاء</th>
-                <th className="py-3 px-4 text-center">حالة أصل الإيصال وصيغة التنازل</th>
+                <th className="py-3 px-4 text-center">حالة أصل الإيصال </th>
                 <th className="py-3 px-4 text-center w-40">إجراءات تأكيد الاستلام</th>
               </tr>
             </thead>
@@ -599,7 +598,7 @@ export default function AdvanceReceipts({ requests, user, onUpdateReceiptStatus,
                       ) : (
                         <div className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-rose-50 text-rose-600 rounded-full font-bold text-[10px] border border-rose-100">
                           <Clock className="w-3.5 h-3.5 shrink-0" />
-                          <span>بانتظار تسليم الأصل بالفرع</span>
+                          <span>فى انتظار استلام الأصل </span>
                         </div>
                       )}
                     </td>
