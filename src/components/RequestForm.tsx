@@ -1783,7 +1783,7 @@ export default function RequestForm({ request, user, dropdowns, existingRequests
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-500 mb-1">إجمالي الشيكات</label>
+                <label className="block text-xs font-medium text-slate-500 mb-1">إجمالي مبلغ الشيكات</label>
                 <input
                   type="number"
                   value={checksTotal === 0 ? '' : checksTotal}
