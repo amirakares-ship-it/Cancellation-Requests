@@ -168,7 +168,7 @@ export default function FirstManagerHub({
   // Unique subscription duration options
   const subscriptionTypeOptions = useMemo(() => {
     const set = new Set<string>();
-    const defaults = ['اقل من شهر', 'اقل من 3 شهور', '1 سنة', '2 سنة', '3 سنة', '4 سنة', '5 سنة', '6 سنة', '7 سنة', '8 سنة', '9 سنة', '10 سنة'];
+    const defaults = ['اقل من شهر', 'اقل من 3 شهور', '1 سنة', '2 سنة', '3 سنة', '4 سنة', '5 سنة'];
     defaults.forEach(d => set.add(d));
     requests.forEach(r => {
       if (r.type) set.add(r.type);
@@ -273,8 +273,8 @@ export default function FirstManagerHub({
                   {mode === 'decided' 
                     ? 'سجل القرارات والاعتمادات' 
                     : mode === 'pending'
-                    ? (isReadOnly ? 'متابعة مهام واعتمادات المدير الأول' : 'لوحة المراجعة المالية واتخاذ القرار')
-                    : (isReadOnly ? 'متابعة اعتمادات المدير الأول' : 'لوحة المراجعة المالية والاعتمادات')}
+                    ? (isReadOnly ? 'متابعة مهام واعتمادات المدير' : 'لوحة المراجعة واتخاذ القرار')
+                    : (isReadOnly ? 'متابعة اعتمادات المدير' : 'لوحة المراجعة والاعتمادات')}
                 </span>
                 <span className="text-xs text-slate-400">حالات الاشتراك &gt; 3 شهور</span>
               </div>
@@ -431,7 +431,7 @@ export default function FirstManagerHub({
             )}
           </button>
 
-          {/* Card 2: إجمالي المحال للمدير الأول */}
+          {/* Card 2: إجمالي المرسل للمدير  */}
           <button
             type="button"
             onClick={() => setActiveView('sent')}
@@ -463,7 +463,7 @@ export default function FirstManagerHub({
       ) : (
         /* Standard 5 Cards for 'all' mode */
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          {/* Card 1: كل المرسل للمدير الأول */}
+          {/* Card 1: كل المرسل للمدير  */}
           <button
             type="button"
             onClick={() => setActiveView('sent')}
@@ -482,7 +482,7 @@ export default function FirstManagerHub({
               </span>
             </div>
             <div>
-              <h3 className={`text-xs font-bold ${activeView === 'sent' ? 'text-white' : 'text-slate-900'}`}>كل المرسل للمدير الأول</h3>
+              <h3 className={`text-xs font-bold ${activeView === 'sent' ? 'text-white' : 'text-slate-900'}`}>كل المرسل للمدير </h3>
             </div>
             {activeView === 'sent' && (
               <div className="mt-2.5 pt-2 border-t border-slate-700 flex items-center gap-1 text-[10px] font-bold text-amber-300">
@@ -511,7 +511,7 @@ export default function FirstManagerHub({
               </span>
             </div>
             <div>
-              <h3 className="text-xs font-bold text-slate-900">بانتظار القرار</h3>
+              <h3 className="text-xs font-bold text-slate-900">بانتظار القرار (Pending)</h3>
             </div>
             {activeView === 'pending' && (
               <div className="mt-2.5 pt-2 border-t border-amber-200/70 flex items-center gap-1 text-[10px] font-bold text-amber-900">
@@ -579,7 +579,7 @@ export default function FirstManagerHub({
             )}
           </button>
 
-          {/* Card 5: كافة طلبات النظام */}
+          {/* Card 5: اجمالى طلبات الالغاء */}
           <button
             type="button"
             onClick={() => setActiveView('all')}
@@ -598,7 +598,7 @@ export default function FirstManagerHub({
               </span>
             </div>
             <div>
-              <h3 className="text-xs font-bold text-slate-900">كافة طلبات النظام</h3>
+              <h3 className="text-xs font-bold text-slate-900">اجمالى طلبات الالغاء</h3>
             </div>
             {activeView === 'all' && (
               <div className="mt-2.5 pt-2 border-t border-indigo-200 flex items-center gap-1 text-[10px] font-bold text-indigo-800">
@@ -675,12 +675,12 @@ export default function FirstManagerHub({
 
           {/* Club Filter */}
           <div>
-            <label className="block text-[11px] leading-tight text-slate-500 mb-1 font-semibold">الفرع / النادي</label>
+            <label className="block text-[11px] leading-tight text-slate-500 mb-1 font-semibold">النادي</label>
             <MultiSelect
               options={dropdowns.clubs || []}
               selected={selectedClubs}
               onChange={setSelectedClubs}
-              placeholder="كل الفروع"
+              placeholder="كل الاندية"
             />
           </div>
 
@@ -713,7 +713,7 @@ export default function FirstManagerHub({
               options={committeeYearOptions.map(yr => ({ label: `سنة ${yr}`, value: yr }))}
               selected={selectedCommitteeYears}
               onChange={setSelectedCommitteeYears}
-              placeholder="كل سنوات اللجان"
+              placeholder="كل السنوات "
             />
           </div>
         </div>
@@ -988,7 +988,7 @@ export default function FirstManagerHub({
                           type="button"
                           onClick={() => setStatementModalTarget(r)}
                           className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200/90 text-slate-700 border border-slate-300/80 font-bold rounded-lg text-xxs flex items-center justify-center gap-1 cursor-pointer transition-colors mx-auto"
-                          title="عرض كشف الحساب المالي والتسوية التفصيلية"
+                          title="عرض كشف الحساب والتسوية التفصيلية"
                         >
                           <FileText className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                           <span>كشف الحساب</span>
