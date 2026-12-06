@@ -32,7 +32,7 @@ export const DEFAULT_PAYMENT_METHOD_OPTIONS: Record<string, PaymentFormulaOption
     {
       id: 'cash_sub',
       value: 'subscriptionValue',
-      label: 'قيمة الاشتراك - إجمالي مبلغ الخصم',
+      label: 'قيمة الاشتراك - إجمالي الخصم (افتراضي)',
       description: 'قيمة الاشتراك - إجمالي مبلغ الخصم',
       expression: 'subscriptionValue - discountAmount'
     },
@@ -55,8 +55,8 @@ export const DEFAULT_PAYMENT_METHOD_OPTIONS: Record<string, PaymentFormulaOption
     {
       id: 'chk_all',
       value: 'all_checks',
-      label: '(الشيكات المسددة + المقدم) - الخصم (معادلة إجمالي الشيكات)',
-      description: '(الشيكات المسددة + المقدم) - الخصم',
+      label: '(الشيكات المسددة + الشيكات الغير مسددة + المقدم) - الخصم (معادلة إجمالي الشيكات)',
+      description: '(الشيكات المسددة + الشيكات الغير مسددة + المقدم) - الخصم',
       expression: 'advancePaid + checksPaid + checksUnpaid - discountAmount'
     },
     {
@@ -1202,8 +1202,8 @@ export const calculateSettlement = calculateAllFields;
 // Role display helper
 export function translateRole(role: string): string {
   switch (role) {
-    case 'admin': return 'Admin';
-    case 'club': return 'Club';
+    case 'admin': return 'سوبر أدمن مركزي';
+    case 'club': return 'مسؤول النادي الفرعي';
     case 'international_user': return 'مسؤول العضويات الدولية';
     case 'first_manager': return 'Manager';
     case 'sector_manager': return 'Director';
@@ -1361,6 +1361,15 @@ export const DETAILED_STATUS_ORDER: string[] = [
   'Pending (تم ارسال المذكرة الى الادارة المالية)',
   'Pending (الشيك جاهز للاستلام)',
 ];
+
+/** Several exception types are stored in one text field, joined with this separator (old single values keep working). */
+export const EXCEPTION_TYPES_SEPARATOR = ' + ';
+export function splitExceptionTypes(value?: string | null): string[] {
+  return String(value ?? '')
+    .split(EXCEPTION_TYPES_SEPARATOR.trim())
+    .map((s) => s.trim())
+    .filter((s) => s && s !== 'لا يوجد' && s !== '—');
+}
 
 export function evaluateCustomFormula(expression: string, vars: Record<string, number>): number {
   if (!expression || typeof expression !== 'string') return 0;

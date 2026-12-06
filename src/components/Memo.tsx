@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, Save, RefreshCw, Search, ArrowRight, Building2, Globe, FileText, FileCheck, Layers, Bold, Italic, Underline, AlignRight, AlignCenter, AlignLeft, Table, Plus, Minus, Grid, Merge, Split, Type, Move, Sliders, CheckCircle2, RotateCcw, Calendar, Edit3, AlertCircle } from 'lucide-react';
 import { CancellationRequest, User } from '../types';
-import { formatDateCustom, formatDateNumeric, calculateAllFields, parseNum, isCompanyPaymentMethod, isBankPaymentMethod, printElement, isSameClub, isInternationalRequest, toInputDateStr, formatCommitteeYear, getDetailedStatus, DETAILED_STATUS_ORDER } from '../utils';
+import { formatDateCustom, formatDateNumeric, calculateAllFields, parseNum, isCompanyPaymentMethod, isBankPaymentMethod, printElement, isSameClub, isInternationalRequest, toInputDateStr, formatCommitteeYear, getDetailedStatus, DETAILED_STATUS_ORDER, splitExceptionTypes } from '../utils';
 import MultiSelect from './MultiSelect';
 import { WadiDeglaLogo } from './WadiDeglaLogo';
 
@@ -1090,9 +1090,11 @@ const getDefaultTemplateState = (form: 'companies' | 'international' | 'normal' 
           if (!loadedExceptions.includes(formatted)) loadedExceptions.push(formatted);
         });
       } else if (r.exceptionType && r.exceptionType !== 'لا يوجد' && r.exceptionType !== '—') {
-        const p = r.exceptionType.trim();
-        const formatted = p.startsWith('(') && p.endsWith(')') ? p : `(${p})`;
-        loadedExceptions.push(formatted);
+        splitExceptionTypes(r.exceptionType).forEach((p0: string) => {
+          const p = p0.trim();
+          const formatted = p.startsWith('(') && p.endsWith(')') ? p : `(${p})`;
+          if (!loadedExceptions.includes(formatted)) loadedExceptions.push(formatted);
+        });
       } else if (r.isException) {
         loadedExceptions.push('(بدون خصم مصاريف ادارية)');
       }

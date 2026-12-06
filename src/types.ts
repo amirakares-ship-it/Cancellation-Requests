@@ -99,7 +99,8 @@ export interface CancellationRequest {
   rejectionNote?: string; // ملاحظات الرفض
   isException?: boolean; // الاستثناء
   exceptions?: string; // تفاصيل الاستثناء
-  exceptionType?: string; // نوع الاستثناء
+  exceptionType?: string; // نوع الاستثناء (لو أكتر من نوع: مجموعين بـ " + ")
+  exceptionTypes?: string[]; // أنواع الاستثناء كقائمة (نفس القيم)
   adminFeesOverride?: number; // تعديل يدوي / استثناء للمصاريف الإدارية
   usageFeeOverride?: number; // تعديل يدوي / استثناء لمقابل الانتفاع
   visaFeeOverride?: number; // تعديل يدوي / استثناء لمصاريف الفيزا
