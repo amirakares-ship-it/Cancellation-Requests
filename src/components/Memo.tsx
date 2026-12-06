@@ -2459,17 +2459,20 @@ const getDefaultTemplateState = (form: 'companies' | 'international' | 'normal' 
               border-left: 2px solid #d97706;
             }
 
+            /* The exceptions flow like text: (A) (B) (C) side by side, and only go to the next line when there is no room */
             .exceptions {
-              display: inline-flex;
-              gap: 8px;
-              flex-wrap: wrap;
+              display: inline;
             }
             .exception-box {
+              display: inline-block;
+              margin-inline-end: 8px;
+              margin-bottom: 2px;
               border: 1px solid #999;
               border-radius: 10px;
               padding: 2px 10px;
               font-weight: bold;
               text-decoration: underline;
+              white-space: nowrap;
             }
             .plain-note {
               font-weight: bold;
@@ -3512,7 +3515,7 @@ const getDefaultTemplateState = (form: 'companies' | 'international' | 'normal' 
                   >
                     {memoTexts.salesDeptNote}
                   </span>
-                  <span className="exceptions" id="exceptions-group" style={{ display: 'inline-flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <span className="exceptions" id="exceptions-group" style={{ display: 'inline' }}>
                     {exceptions.map((ex, exIdx) => (
                       <span
                         key={exIdx}
@@ -3694,7 +3697,7 @@ const getDefaultTemplateState = (form: 'companies' | 'international' | 'normal' 
                   >
                     {memoTexts.salesDeptNote}
                   </span>
-                  <span className="exceptions" id="exceptions-group" style={{ display: 'inline-flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <span className="exceptions" id="exceptions-group" style={{ display: 'inline' }}>
                     {exceptions.map((ex, exIdx) => (
                       <span
                         key={exIdx}
