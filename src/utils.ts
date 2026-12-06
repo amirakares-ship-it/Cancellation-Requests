@@ -1202,7 +1202,7 @@ export const calculateSettlement = calculateAllFields;
 // Role display helper
 export function translateRole(role: string): string {
   switch (role) {
-    case 'admin': return 'سوبر أدمن مركزي';
+    case 'admin': return 'أدمن مركزي';
     case 'club': return 'مسؤول النادي الفرعي';
     case 'international_user': return 'مسؤول العضويات الدولية';
     case 'first_manager': return 'Manager';
