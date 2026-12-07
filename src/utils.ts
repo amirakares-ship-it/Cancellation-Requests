@@ -1202,7 +1202,7 @@ export const calculateSettlement = calculateAllFields;
 // Role display helper
 export function translateRole(role: string): string {
   switch (role) {
-    case 'admin': return 'أدمن مركزي';
+    case 'admin': return 'سوبر أدمن مركزي';
     case 'club': return 'مسؤول النادي الفرعي';
     case 'international_user': return 'مسؤول العضويات الدولية';
     case 'first_manager': return 'Manager';
@@ -1214,6 +1214,21 @@ export function translateRole(role: string): string {
 export function translateStatus(status: string): string {
   if (!status) return '';
   return status;
+}
+
+/** Payment methods that go through a financing company / bank (their debt must be entered before the memo is final). */
+export function isCompanyOrBankMethod(methodRaw?: string): boolean {
+  const method = methodRaw || '';
+  return isCompanyPaymentMethod(method) ||
+    method === 'ABK' ||
+    method === 'المشرق' ||
+    ['ABK', 'Premium', 'Aman', 'Ollin', 'Contact', 'One Finance', 'فاليو', 'سهولة', 'فرصة', 'أمان', 'سيمبل', 'كونتاكت', 'سودة'].some(m => method.includes(m));
+}
+
+/** Company / bank payment whose debt has not been entered yet ("في انتظار مديونية الشركة"). */
+export function isAwaitingCompanyDebt(r: { paymentMethod?: string; debtABKCompanies?: number | string }): boolean {
+  const hasDebt = typeof r.debtABKCompanies === 'number' && r.debtABKCompanies > 0;
+  return isCompanyOrBankMethod(r.paymentMethod) && !hasDebt;
 }
 
 export function getPendingSubStatus(r: {
@@ -1255,15 +1270,7 @@ export function getPendingSubStatus(r: {
   }
 
   // 3. تم استلام أصل الإيصال، نتحقق من المديونية للشركات/البنوك
-  const method = r.paymentMethod || '';
-  const isCompanyOrBank = isCompanyPaymentMethod(method) || 
-                          method === 'ABK' || 
-                          method === 'المشرق' || 
-                          ['ABK', 'Premium', 'Aman', 'Ollin', 'Contact', 'One Finance', 'فاليو', 'سهولة', 'فرصة', 'أمان', 'سيمبل', 'كونتاكت', 'سودة'].some(m => method.includes(m));
-
-  const hasDebt = typeof r.debtABKCompanies === 'number' && r.debtABKCompanies > 0;
-
-  if (isCompanyOrBank && !hasDebt) {
+  if (isAwaitingCompanyDebt(r)) {
     return '(فى انتظار المديونية)';
   }
 
