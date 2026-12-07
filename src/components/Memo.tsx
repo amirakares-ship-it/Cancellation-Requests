@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, Save, RefreshCw, Search, ArrowRight, Building2, Globe, FileText, FileCheck, Layers, Bold, Italic, Underline, AlignRight, AlignCenter, AlignLeft, Table, Plus, Minus, Grid, Merge, Split, Type, Move, Sliders, CheckCircle2, RotateCcw, Calendar, Edit3, AlertCircle } from 'lucide-react';
 import { CancellationRequest, User } from '../types';
-import { formatDateCustom, formatDateNumeric, calculateAllFields, parseNum, isCompanyPaymentMethod, isBankPaymentMethod, printElement, isSameClub, isInternationalRequest, toInputDateStr, formatCommitteeYear, getDetailedStatus, DETAILED_STATUS_ORDER, splitExceptionTypes } from '../utils';
+import { formatDateCustom, formatDateNumeric, calculateAllFields, parseNum, isCompanyPaymentMethod, isBankPaymentMethod, printElement, isSameClub, isInternationalRequest, toInputDateStr, formatCommitteeYear, getDetailedStatus, DETAILED_STATUS_ORDER, splitExceptionTypes, isAwaitingCompanyDebt } from '../utils';
 import MultiSelect from './MultiSelect';
 import { WadiDeglaLogo } from './WadiDeglaLogo';
 
@@ -1720,11 +1720,44 @@ const getDefaultTemplateState = (form: 'companies' | 'international' | 'normal' 
     return false;
   };
 
-  const handleBulkPrint = async () => {
+  // ---- Warnings before printing ----
+  // The memo is only "ready" while the request is "جارى تجهيز المذكرة"; also a company / bank payment
+  // whose debt has not been entered yet should not be printed as final.
+  const READY_STATUS = 'Pending (جارى تجهيز المذكرة)';
+  const getPrintWarnings = (r: any): string[] => {
+    const out: string[] = [];
+    const st = getDetailedStatus(r);
+    if (st !== READY_STATUS) out.push(`حالة الطلب الحالية: ${st} (مش "جارى تجهيز المذكرة")`);
+    if (isAwaitingCompanyDebt(r)) out.push('مديونية الشركة / البنك لسه في انتظار الإدخال');
+    return out;
+  };
+  const [printWarning, setPrintWarning] = useState<null | {
+    kind: 'single' | 'bulk';
+    items: { id: any; label: string; warnings: string[] }[];
+    okIds: any[];
+    allIds: any[];
+  }>(null);
+
+  const handleBulkPrint = () => {
     if (bulkIds.length === 0 || bulkProgress) return;
+    const chosen = requests.filter(r => bulkIds.some(x => String(x) === String(r.id)));
+    const items = chosen
+      .map(r => ({ id: r.id, label: `${r.membershipNumber} — ${r.memberName}`, warnings: getPrintWarnings(r) }))
+      .filter(i => i.warnings.length > 0);
+    if (items.length === 0) { runBulkPrint(bulkIds); return; }
+    setPrintWarning({
+      kind: 'bulk',
+      items,
+      okIds: chosen.filter(r => !items.some(i => String(i.id) === String(r.id))).map(r => r.id),
+      allIds: chosen.map(r => r.id),
+    });
+  };
+
+  const runBulkPrint = async (idsToPrint: any[]) => {
+    if (idsToPrint.length === 0 || bulkProgress) return;
     setBulkMessage('');
     const originalId = selectedReqId;
-    const ordered = requests.filter(r => bulkIds.some(x => String(x) === String(r.id)));
+    const ordered = requests.filter(r => idsToPrint.some(x => String(x) === String(r.id)));
     const collected: string[] = [];
     const failed: string[] = [];
     if (selectedLineRef) {
@@ -1792,7 +1825,7 @@ const getDefaultTemplateState = (form: 'companies' | 'international' | 'normal' 
     window.print();
   };
 
-  const handlePrintMemo = () => {
+  const doPrintMemo = () => {
     if (selectedLineRef) {
       selectedLineRef.classList.remove('selected-line');
       setSelectedLineRef(null);
@@ -1801,8 +1834,61 @@ const getDefaultTemplateState = (form: 'companies' | 'international' | 'normal' 
     printElement(sheetEl, `مذكرة إلغاء - ${getFormShortName(activeForm)} - ${activeRequest?.membershipNumber || ''}`);
   };
 
+  const handlePrintMemo = () => {
+    const warnings = activeRequest ? getPrintWarnings(activeRequest) : [];
+    if (warnings.length === 0) { doPrintMemo(); return; }
+    setPrintWarning({
+      kind: 'single',
+      items: [{ id: activeRequest!.id, label: `${activeRequest!.membershipNumber} — ${activeRequest!.memberName}`, warnings }],
+      okIds: [],
+      allIds: [activeRequest!.id],
+    });
+  };
+
   return (
     <div className="space-y-6 text-right font-sans" dir="rtl">
+      {/* Warning before printing a memo that is not ready */}
+      {printWarning && (
+        <div className="fixed inset-0 z-[80] bg-slate-900/60 flex items-center justify-center p-4 no-print" onClick={() => setPrintWarning(null)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-2 px-5 py-4 border-b border-amber-100 bg-amber-50 rounded-t-2xl">
+              <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
+              <h3 className="text-sm font-black text-amber-900">
+                {printWarning.kind === 'single'
+                  ? 'تنبيه قبل الطباعة'
+                  : `تنبيه: ${printWarning.items.length} من ${printWarning.allIds.length} مذكرة مش جاهزة للطباعة`}
+              </h3>
+            </div>
+            <ul className="p-4 space-y-2 overflow-y-auto">
+              {printWarning.items.map((it) => (
+                <li key={String(it.id)} className="rounded-xl border border-amber-200 bg-white p-3">
+                  <p className="text-xs font-black text-slate-800">{it.label}</p>
+                  <ul className="mt-1 space-y-0.5">
+                    {it.warnings.map((w, i) => <li key={i} className="text-[11px] font-bold text-rose-700">• {w}</li>)}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+            <div className="flex flex-wrap justify-end gap-2 px-5 py-4 border-t border-slate-100">
+              <button type="button" onClick={() => setPrintWarning(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer">إلغاء</button>
+              {printWarning.kind === 'bulk' && printWarning.okIds.length > 0 && (
+                <button type="button"
+                  onClick={() => { const ids = printWarning.okIds; setPrintWarning(null); runBulkPrint(ids); }}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black hover:bg-emerald-700 cursor-pointer">
+                  طباعة الجاهزة فقط ({printWarning.okIds.length})
+                </button>
+              )}
+              <button type="button"
+                onClick={() => { const w = printWarning; setPrintWarning(null); if (w.kind === 'single') doPrintMemo(); else runBulkPrint(w.allIds); }}
+                className="px-4 py-2 rounded-xl bg-amber-500 text-neutral-950 text-xs font-black hover:bg-amber-600 cursor-pointer">
+                {printWarning.kind === 'single' ? 'طباعة رغم ذلك' : `طباعة الكل رغم ذلك (${printWarning.allIds.length})`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Top Header & Navigation */}
       <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 no-print">
         <div>
