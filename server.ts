@@ -518,11 +518,11 @@ const DEFAULT_DB = {
   // the resulting email goes to for each check type.
   sendChecksRequests: [] as any[],
   sendChecksRecipients: {
-    advance: { name: "رامز", email: "Ramez.Anis@wadidegla.com" },
-    bank: { name: "ناجى", email: "nagy.mamdouh@wadidegla.com" },
+    advance: { name: "رامز", email: "@wadidegla.com" },
+    bank: { name: "ناجى", email: "@wadidegla.com" },
     // "استفسار شيكات": follow-up inquiry about check collection status.
     // Same person as bank checks by default, but editable independently.
-    inquiry: { name: "ناجى", email: "nagy.mamdouh@wadidegla.com" },
+    inquiry: { name: "ناجى", email: "@wadidegla.com" },
   },
 };
 
