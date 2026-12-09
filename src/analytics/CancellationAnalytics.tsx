@@ -13,14 +13,15 @@ const REFRESH_MS = 15000;
 interface Props {
   role?: string;
   authToken: string | null;
+  fixedTab?: 'committees' | 'refunds' | 'overview';
 }
 
 /**
- * Cancellation analytics (Committees / Refund Amounts / Cancellation Requests 2026).
+ * Cancellation analytics (Committees / Refund Amounts / Dashboard).
  * Reads live data from /api/analytics/cancellations (server checks the role again)
  * and refreshes every 15 seconds while the page is open.
  */
-export const CancellationAnalytics: React.FC<Props> = ({ role, authToken }) => {
+export const CancellationAnalytics: React.FC<Props> = ({ role, authToken, fixedTab }) => {
   const [records, setRecords] = useState<CancellationRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -81,6 +82,7 @@ export const CancellationAnalytics: React.FC<Props> = ({ role, authToken }) => {
       lastUpdated={lastUpdated}
       isLight
       isPresentationMode={false}
+      fixedTab={fixedTab}
     />
   );
 };

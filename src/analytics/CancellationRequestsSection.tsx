@@ -26,6 +26,8 @@ interface Props {
   lastUpdated: Date | null;
   isLight: boolean;
   isPresentationMode: boolean;
+  /** When set, only this page is shown (no tab bar) - used for the Director's separate sidebar pages */
+  fixedTab?: 'committees' | 'refunds' | 'overview';
 }
 
 /* ------------------------------------------------------------------ */
@@ -173,8 +175,9 @@ const KpiBox: React.FC<{
 /*  Main section                                                       */
 /* ------------------------------------------------------------------ */
 
-export const CancellationRequestsSection: React.FC<Props> = ({ records, loading, error, lastUpdated, isLight, isPresentationMode }) => {
-  const [subTab, setSubTab] = useState<'committees' | 'refunds' | 'overview'>('overview');
+export const CancellationRequestsSection: React.FC<Props> = ({ records, loading, error, lastUpdated, isLight, isPresentationMode, fixedTab }) => {
+  const [subTabState, setSubTab] = useState<'committees' | 'refunds' | 'overview'>('overview');
+  const subTab = fixedTab ?? subTabState;
   const [filterOpen, setFilterOpen] = useState(false);
   const [filterSlot, setFilterSlot] = useState<HTMLElement | null>(null);
   const filterWrapRef = useRef<HTMLDivElement>(null);
@@ -803,7 +806,6 @@ export const CancellationRequestsSection: React.FC<Props> = ({ records, loading,
   if (!loading && records.length === 0) {
     return (
       <div className="space-y-6">
-        <PageBanner isLight={isLight} />
         <div className={`rounded-2xl border p-10 text-center ${isLight ? 'bg-white border-slate-200' : 'bg-slate-900 border-slate-800'}`}>
           <h3 className={`text-lg font-bold ${isLight ? 'text-slate-900' : 'text-white'}`}>{error ? 'Could not load the data' : 'No cancellation requests yet'}</h3>
           <p className={`text-sm mt-1 ${subText}`} dir="auto">{error || 'Requests will appear here automatically as soon as they are created in the system.'}</p>
@@ -816,42 +818,45 @@ export const CancellationRequestsSection: React.FC<Props> = ({ records, loading,
 
   return (
     <div className="space-y-6 animate-fadeIn">
-      <PageBanner isLight={isLight}
-        right={
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full border ${
-              error ? 'bg-amber-500/15 border-amber-400/40 text-amber-200' : 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'}`}
-              title={error ? `Last refresh failed: ${error}` : 'Updates automatically'}>
-              <span className={`w-2 h-2 rounded-full ${error ? 'bg-amber-400' : 'bg-emerald-400 animate-pulse'}`} />
-              {error ? 'Offline' : 'Live'}
-              {lastUpdated && <span className="font-mono font-semibold opacity-80">{lastUpdated.toLocaleTimeString('en-GB')}</span>}
-            </span>
-            {loading && <Loader2 className="w-4 h-4 animate-spin text-indigo-200" />}
-          </div>
-        } />
-
-      {/* Sub-pages of Cancellation Requests */}
-      <div className={`flex flex-wrap gap-1.5 p-1.5 rounded-2xl border w-fit max-w-full ${isLight ? 'bg-white border-slate-200' : 'bg-slate-900 border-slate-800'}`}>
-        {([
-          ['committees', 'Committees'],
-          ['refunds', 'Refund Amounts'],
-          ['overview', 'Cancellation Requests 2026'],
-        ] as ['committees' | 'refunds' | 'overview', string][]).map(([id, text]) => (
-          <button
-            key={id}
-            onClick={() => setSubTab(id)}
-            className={`px-4 py-2 rounded-xl text-sm font-bold transition-all cursor-pointer ${
-              subTab === id
-                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
-                : isLight ? 'text-slate-600 hover:bg-slate-100' : 'text-slate-400 hover:text-white hover:bg-slate-800'
-            }`}
-          >
-            {text}
-          </button>
-        ))}
-        {/* the filter icon (portal) lives here, at the end of the tab bar */}
-        <div id="cancellation-filter-slot" className="ml-2 flex items-center" />
+      {/* Slim top row: sub-page tabs (or nothing for fixed pages) + Live status + filter icon */}
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          {!fixedTab && (
+            <div className={`flex flex-wrap gap-1.5 p-1.5 rounded-2xl border w-fit max-w-full ${isLight ? 'bg-white border-slate-200' : 'bg-slate-900 border-slate-800'}`}>
+              {([
+                ['committees', 'Committees'],
+                ['refunds', 'Refund Amounts'],
+                ['overview', 'Dashboard'],
+              ] as ['committees' | 'refunds' | 'overview', string][]).map(([id, text]) => (
+                <button
+                  key={id}
+                  onClick={() => setSubTab(id)}
+                  className={`px-4 py-2 rounded-xl text-sm font-bold transition-all cursor-pointer ${
+                    subTab === id
+                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                      : isLight ? 'text-slate-600 hover:bg-slate-100' : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                  }`}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full border ${
+            error ? 'bg-amber-50 border-amber-300 text-amber-700' : 'bg-emerald-50 border-emerald-300 text-emerald-700'}`}
+            title={error ? `Last refresh failed: ${error}` : 'Updates automatically'}>
+            <span className={`w-2 h-2 rounded-full ${error ? 'bg-amber-500' : 'bg-emerald-500 animate-pulse'}`} />
+            {error ? 'Offline' : 'Live'}
+            {lastUpdated && <span className="font-mono font-semibold opacity-80">{lastUpdated.toLocaleTimeString('en-GB')}</span>}
+          </span>
+          {loading && <Loader2 className="w-4 h-4 animate-spin text-indigo-500" />}
+          {/* the filter icon (portal) lives here */}
+          <div id="cancellation-filter-slot" className="flex items-center" />
+        </div>
       </div>
+
 
       {/* Filters (whole page): icon in the header next to the presentation icon, opens on click */}
       {filterSlot && subTab !== 'committees' && createPortal(
@@ -1031,19 +1036,6 @@ export const CancellationRequestsSection: React.FC<Props> = ({ records, loading,
 
 /* ------------------------------------------------------------------ */
 
-const PageBanner: React.FC<{ isLight: boolean; right?: React.ReactNode }> = ({ right }) => (
-  <div className="bg-gradient-to-r from-indigo-950 via-slate-900 to-blue-950 text-white rounded-2xl p-6 shadow-xl border border-indigo-500/30">
-    <div className="flex items-center justify-between gap-4 flex-wrap">
-      <div className="flex items-center space-x-4">
-        <div className="w-12 h-12 rounded-xl bg-indigo-500/20 text-indigo-300 flex items-center justify-center border border-indigo-400/30 shadow-inner">
-          <Banknote className="w-6 h-6" />
-        </div>
-        <h2 className="text-xl font-extrabold">Cancellation Requests 2026</h2>
-      </div>
-      {right}
-    </div>
-  </div>
-);
 
 const SectionTitle: React.FC<{ isLight: boolean; icon: React.ReactNode; text: string }> = ({ isLight, icon, text }) => (
   <div className={`flex items-center gap-2 text-xs font-bold uppercase tracking-wider mb-2.5 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>

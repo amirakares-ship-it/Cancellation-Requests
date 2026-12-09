@@ -39,7 +39,7 @@ import DefaultedMembers from './components/DefaultedMembers';
 import { CustomField } from './types';
 import { translateStatus, translateRole, calculateAllFields, formatCommitteeYear, formatCommitteeWithYear, isSameClub, parseDebtWorkbook, parseSmartNumber, isInternationalRequest, formatDateCustom, getRejectionReason, setActiveFormulasConfig, getDetailedStatus } from './utils';
 
-type TabKey = 'dashboard' | 'requests' | 'first_manager_hub' | 'first_manager_decided' | 'first_manager_pending' | 'print' | 'memo' | 'emails' | 'reconcile' | 'settings' | 'receipts' | 'cancellation_status' | 'formulas' | 'dropdowns_lists' | 'committees' | 'attachments' | 'ready_checks' | 'reports' | 'sector_years' | 'sector_committee' | 'defaults' | 'cancellation_analytics';
+type TabKey = 'dashboard' | 'requests' | 'first_manager_hub' | 'first_manager_decided' | 'first_manager_pending' | 'print' | 'memo' | 'emails' | 'reconcile' | 'settings' | 'receipts' | 'cancellation_status' | 'formulas' | 'dropdowns_lists' | 'committees' | 'attachments' | 'ready_checks' | 'reports' | 'sector_years' | 'sector_committee' | 'defaults' | 'cancellation_analytics' | 'analytics_committees' | 'analytics_refunds' | 'analytics_overview';
 
 export default function App() {
 
@@ -411,7 +411,7 @@ export default function App() {
 
   // رئيس القطاع يشوف 3 صفحات بس: الداشبورد، اللجان لكل سنة، طلبات اللجنة
   useEffect(() => {
-    if (currentUser?.role === 'sector_manager' && !['dashboard', 'sector_years', 'sector_committee', 'cancellation_analytics'].includes(activeTab)) {
+    if (currentUser?.role === 'sector_manager' && !['dashboard', 'sector_years', 'sector_committee', 'analytics_committees', 'analytics_refunds', 'analytics_overview'].includes(activeTab)) {
       setActiveTab('dashboard');
     }
   }, [currentUser, activeTab]);
@@ -1498,8 +1498,8 @@ export default function App() {
             </button>
           )}
 
-          {/* Cancellation analytics (Committees / Refund Amounts / Cancellation Requests 2026) -- Admin & Director only */}
-          {canSeeAnalytics(currentUser.role) && (
+          {/* Cancellation analytics -- Admin: one page with 3 tabs / Director: 3 separate pages */}
+          {currentUser.role === 'admin' && (
             <button type="button"
               onClick={() => setActiveTab('cancellation_analytics')}
               title="Cancellation Analytics"
@@ -1513,6 +1513,24 @@ export default function App() {
               {!isSidebarCollapsed && <span>Cancellation Analytics</span>}
             </button>
           )}
+          {currentUser.role === 'sector_manager' && ([
+            { key: 'analytics_committees', label: 'Committees', Icon: Users },
+            { key: 'analytics_refunds', label: 'Refund Amounts', Icon: CreditCard },
+            { key: 'analytics_overview', label: 'Dashboard', Icon: BarChart3 },
+          ] as { key: TabKey; label: string; Icon: React.ComponentType<{ className?: string }> }[]).map(({ key, label, Icon }) => (
+            <button type="button" key={key}
+              onClick={() => setActiveTab(key)}
+              title={label}
+              className={`w-full flex items-center ${isSidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3.5'} py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                activeTab === key
+                  ? 'bg-amber-400 text-neutral-950 font-black shadow-md shadow-amber-400/10'
+                  : 'text-neutral-300 hover:bg-neutral-900 hover:text-amber-400'
+              }`}
+            >
+              <Icon className={`w-4 h-4 shrink-0 ${activeTab === key ? 'text-neutral-950' : 'text-amber-400/80'}`} />
+              {!isSidebarCollapsed && <span>{label}</span>}
+            </button>
+          ))}
 
           {/* 2. متابعة طلبات الإلغاء (متاح لجميع المستخدمين بما في ذلك المدير الأول للاطلاع على كافة الطلبات لجميع الأندية) */}
           <button type="button"
@@ -1930,9 +1948,19 @@ export default function App() {
           />
         )}
 
-        {/* Cancellation analytics -- Admin & Director only (the server checks the role again) */}
-        {activeTab === 'cancellation_analytics' && canSeeAnalytics(currentUser.role) && (
-          <CancellationAnalytics role={currentUser.role} authToken={authToken} />
+        {/* Cancellation analytics -- Admin & Director only (the server checks the role again).
+            One mounted component for all of them, so filters and data survive switching pages. */}
+        {(activeTab === 'cancellation_analytics' || activeTab === 'analytics_committees' || activeTab === 'analytics_refunds' || activeTab === 'analytics_overview') && canSeeAnalytics(currentUser.role) && (
+          <CancellationAnalytics
+            role={currentUser.role}
+            authToken={authToken}
+            fixedTab={
+              activeTab === 'analytics_committees' ? 'committees'
+                : activeTab === 'analytics_refunds' ? 'refunds'
+                : activeTab === 'analytics_overview' ? 'overview'
+                : undefined
+            }
+          />
         )}
 
         {/* Tab 1: Dashboard View */}
