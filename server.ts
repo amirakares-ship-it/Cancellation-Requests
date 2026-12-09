@@ -2756,6 +2756,45 @@ app.get("/api/requests", requireAuth, async (req, res) => {
   res.json(resultRequests);
 });
 
+// ---------------------------------------------------------------------
+// Cancellation analytics (Committees / Refund Amounts / Cancellation Requests 2026)
+// Read-only, for Admin and Director (sector_manager) ONLY -- the role is checked
+// here on the server, not just hidden in the UI. Only the fields the analytics
+// pages need are returned: no national ID, mobile number, names, attachments,
+// PDFs or signatures.
+// ---------------------------------------------------------------------
+const ANALYTICS_ROLES = ["admin", "sector_manager"];
+const ANALYTICS_FIELDS = [
+  "id", "membershipNumber", "subscriptionDate", "requestDate", "days", "type", "type2",
+  "membershipType", "club", "paymentMethod", "currency",
+  "cancellationReason", "reasons", "cancellationReasonDetail", "detailedReason",
+  "result", "status", "statusDate", "committeeNo", "committeeYear", "approvalDate", "createdAt",
+  "refundAmount", "refundToClient", "debtABKCompanies",
+  "salesPerson", "isException", "exceptions", "exceptionType",
+  "adminFees", "usageFee", "visaFees2Percent",
+  "adminFeesOverride", "usageFeeOverride", "visaFeeOverride",
+  // used only to work out the status text and the rejection reason
+  "reviewed", "receiptReceived", "receiptReceivedDate", "debtEnteredDate", "financeMemoSentDate", "checkReadyForPickup",
+  "approvalSentToFirstManager", "firstManagerApproved", "firstManagerComments",
+  "sectorManagerApproved", "sectorManagerComments", "rejectionReason", "rejectionNote", "adminNote",
+];
+
+app.get("/api/analytics/cancellations", requireAuth, (req, res) => {
+  const user = (req as any).user;
+  if (!ANALYTICS_ROLES.includes(user.role)) {
+    return res.status(403).json({ error: "غير مصرح - هذه البيانات متاحة للأدمن والـ Director فقط" });
+  }
+  const list = (Array.isArray(db?.requests) ? db.requests : []).map((r: any) => {
+    const slim: Record<string, any> = {};
+    for (const k of ANALYTICS_FIELDS) {
+      if (r[k] !== undefined) slim[k] = r[k];
+    }
+    return slim;
+  });
+  res.set("Cache-Control", "no-store");
+  res.json(list);
+});
+
 app.post("/api/requests", requireAuth, async (req, res) => {
   const user = (req as any).user;
   
