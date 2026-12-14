@@ -82,6 +82,8 @@ export default function Memo({ requests = [], request: initialRequest, user, onR
   // Form Type: 'companies' | 'international' | 'normal' | 'diff'
   const [activeForm, setActiveForm] = useState<'companies' | 'international' | 'normal' | 'diff'>('companies');
   const isFormManuallySelected = useRef(false);
+  // Set while a bulk print runs with a chosen form: every membership is rendered with that form
+  const bulkForcedForm = useRef<'companies' | 'international' | 'normal' | 'diff' | null>(null);
 
   // Selected Request
   const [selectedReqId, setSelectedReqId] = useState<number | string | null>(initialRequest?.id || null);
@@ -505,11 +507,20 @@ export default function Memo({ requests = [], request: initialRequest, user, onR
     // for the SAME membership. Now, as long as the membership hasn't
     // changed, a manual choice sticks -- auto-detection only runs again
     // once she picks a different membership number.
+    // Bulk print with a chosen form: use it for every membership
+    if (bulkForcedForm.current) {
+      isFormManuallySelected.current = true;
+      setActiveForm(bulkForcedForm.current);
+      return;
+    }
+
     if (isFormManuallySelected.current) return;
 
     if (activeRequest) {
       const pmStr = (activeRequest.paymentMethod || '').trim();
-      const isOtherCompanyPm = ['المشرق', 'Aman', 'Ollin', 'Contact', 'One Finance', 'Premium', 'شركات'].some(pm => pmStr.includes(pm));
+      // A newly added financing company is not in this list, so also use the same rule the rest of
+      // this page uses (isCompanyPaymentMethod = any method that is not cash / cheques / visa / bank / international).
+      const isOtherCompanyPm = ['المشرق', 'Aman', 'Ollin', 'Contact', 'One Finance', 'Premium', 'شركات'].some(pm => pmStr.includes(pm)) || isCompanyPaymentMethod(pmStr);
       if (activeRequest.membershipType === 'International') {
         setActiveForm('international');
       } else if (pmStr === 'ABK') {
@@ -1656,6 +1667,8 @@ const getDefaultTemplateState = (form: 'companies' | 'international' | 'normal' 
   // together.
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkIds, setBulkIds] = useState<(number | string)[]>([]);
+  // Form used for the bulk print: 'auto' = detected per membership (as when printing one by one)
+  const [bulkForm, setBulkForm] = useState<'auto' | 'companies' | 'international' | 'normal' | 'diff'>('auto');
   const [bulkSheets, setBulkSheets] = useState<string[]>([]);
   const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null);
   const [bulkMessage, setBulkMessage] = useState('');
@@ -1760,6 +1773,7 @@ const getDefaultTemplateState = (form: 'companies' | 'international' | 'normal' 
     const ordered = requests.filter(r => idsToPrint.some(x => String(x) === String(r.id)));
     const collected: string[] = [];
     const failed: string[] = [];
+    bulkForcedForm.current = bulkForm === 'auto' ? null : bulkForm;
     if (selectedLineRef) {
       selectedLineRef.classList.remove('selected-line');
       setSelectedLineRef(null);
@@ -1770,6 +1784,10 @@ const getDefaultTemplateState = (form: 'companies' | 'international' | 'normal' 
         const r = ordered[i];
         setBulkProgress({ done: i, total: ordered.length });
         setSelectedReqId(r.id);
+        if (bulkForcedForm.current) {
+          isFormManuallySelected.current = true;
+          setActiveForm(bulkForcedForm.current);
+        }
         const ready = await waitForSheetReady(r.id);
         const el = sheetRef.current;
         if (!ready || !el) {
@@ -1787,6 +1805,7 @@ const getDefaultTemplateState = (form: 'companies' | 'international' | 'normal' 
         collected.push(clone.outerHTML);
       }
     } finally {
+      bulkForcedForm.current = null;
       setSelectedReqId(originalId);
       setBulkProgress(null);
     }
@@ -2169,6 +2188,21 @@ const getDefaultTemplateState = (form: 'companies' | 'international' | 'normal' 
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-2 text-xs font-black text-slate-600">
+                الفورم
+                <select
+                  value={bulkForm}
+                  onChange={e => setBulkForm(e.target.value as any)}
+                  disabled={!!bulkProgress}
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400"
+                >
+                  <option value="auto">تلقائي (حسب كل عضوية)</option>
+                  <option value="companies">{getFormName('companies')}</option>
+                  <option value="international">{getFormName('international')}</option>
+                  <option value="normal">{getFormName('normal')}</option>
+                  <option value="diff">{getFormName('diff')}</option>
+                </select>
+              </label>
               <button
                 type="button"
                 onClick={() => setBulkIds(prev => Array.from(new Set([...prev, ...bulkList.map(r => r.id)])))}
