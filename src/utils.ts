@@ -912,11 +912,11 @@ export function calculateAllFields(input: CalculationInput, formulasConfig: Form
 
   let calculatedAdminFees = stdAdminFee;
 
+  // The admin-fee exemptions of the exceptions come ONLY from the exception rules of the formulas page
+  // (no hard-coded exception names), so changing / deleting a rule there really changes the result.
   if (
     input.membershipType === "International" ||
-    isAdminExemptByRule ||
-    fullExceptionText.includes("عضوية دولية") ||
-    fullExceptionText.includes("بدون خصم مصاريف ادارية")
+    isAdminExemptByRule
   ) {
     calculatedAdminFees = 0;
   } else if (isCompany) {
@@ -935,7 +935,7 @@ export function calculateAllFields(input: CalculationInput, formulasConfig: Form
 
   if (input.visaFeeOverride !== undefined && input.visaFeeOverride !== null && (input.visaFeeOverride as any) !== '' && !isNaN(Number(input.visaFeeOverride))) {
     visaFees2Percent = parseNum(input.visaFeeOverride);
-  } else if (isVisaExemptByRule || fullExceptionText.includes("بدون خصم مصاريف ادارية")) {
+  } else if (isVisaExemptByRule) {
     visaFees2Percent = 0;
   } else if (isCompany) {
     // Company rule: If net_amount < 2500 or adminFees < 2500, visa_fee = 0
@@ -969,9 +969,7 @@ export function calculateAllFields(input: CalculationInput, formulasConfig: Form
   const usageExemptionKeywords = ["إعفاء من مقابل الانتفاع", "اعفاء من مقابل الانتفاع", "معفى من مقابل الانتفاع", "معفي من مقابل الانتفاع", "إعفاء من الانتفاع", "اعفاء من الانتفاع"];
   const isExceptionExempt = allowExceptionNotesExempt && (
     input.usageFeeOverride === 0 ||
-    isUsageExemptByRule ||
-    fullExceptionText.includes("عضوية دولية") ||
-    fullExceptionText.includes("جهة سيادية") ||
+    isUsageExemptByRule || // exception rules of the formulas page (e.g. جهة سيادية -> exempt usage fee)
     usageExemptionKeywords.some(kw => fullExceptionText.includes(kw))
   );
 

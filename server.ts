@@ -518,11 +518,11 @@ const DEFAULT_DB = {
   // the resulting email goes to for each check type.
   sendChecksRequests: [] as any[],
   sendChecksRecipients: {
-    advance: { name: "رامز", email: "@wadidegla.com" },
-    bank: { name: "ناجى", email: "@wadidegla.com" },
+    advance: { name: "رامز", email: "Ramez.Anis@wadidegla.com" },
+    bank: { name: "ناجى", email: "nagy.mamdouh@wadidegla.com" },
     // "استفسار شيكات": follow-up inquiry about check collection status.
     // Same person as bank checks by default, but editable independently.
-    inquiry: { name: "ناجى", email: "@wadidegla.com" },
+    inquiry: { name: "ناجى", email: "nagy.mamdouh@wadidegla.com" },
   },
 };
 
@@ -2212,11 +2212,11 @@ function calculateRequestFields(reqData: any, customFormulas?: any): any {
 
   let calculatedAdminFees = stdAdminFee;
 
+  // The admin-fee exemptions of the exceptions come ONLY from the exception rules of the formulas page
+  // (no hard-coded exception names), so changing / deleting a rule there really changes the result.
   if (
     reqData.membershipType === "International" ||
-    isAdminExemptByRule ||
-    fullExceptionText.includes("عضوية دولية") ||
-    fullExceptionText.includes("بدون خصم مصاريف ادارية")
+    isAdminExemptByRule
   ) {
     calculatedAdminFees = 0;
   } else if (isCompany) {
@@ -2236,7 +2236,7 @@ function calculateRequestFields(reqData: any, customFormulas?: any): any {
 
   if (reqData.visaFeeOverride !== undefined && reqData.visaFeeOverride !== null && reqData.visaFeeOverride !== "") {
     visaFees2Percent = parseFloat(reqData.visaFeeOverride);
-  } else if (isVisaExemptByRule || fullExceptionText.includes("بدون خصم مصاريف ادارية")) {
+  } else if (isVisaExemptByRule) {
     visaFees2Percent = 0;
   } else if (isCompany) {
     // Company rule: If net_amount < 2500 or adminFees < 2500, visa_fee = 0
@@ -2270,9 +2270,7 @@ function calculateRequestFields(reqData: any, customFormulas?: any): any {
   const usageExemptionKeywords = ["إعفاء من مقابل الانتفاع", "اعفاء من مقابل الانتفاع", "معفى من مقابل الانتفاع", "معفي من مقابل الانتفاع", "إعفاء من الانتفاع", "اعفاء من الانتفاع"];
   const isExceptionExempt = allowExceptionNotesExempt && (
     (reqData.usageFeeOverride !== undefined && parseFloat(reqData.usageFeeOverride) === 0) ||
-    isUsageExemptByRule ||
-    fullExceptionText.includes("عضوية دولية") ||
-    fullExceptionText.includes("جهة سيادية") ||
+    isUsageExemptByRule || // exception rules of the formulas page (e.g. جهة سيادية -> exempt usage fee)
     usageExemptionKeywords.some((kw: string) => fullExceptionText.includes(kw))
   );
 
@@ -2754,6 +2752,45 @@ app.get("/api/requests", requireAuth, async (req, res) => {
   }
 
   res.json(resultRequests);
+});
+
+// ---------------------------------------------------------------------
+// Cancellation analytics (Committees / Refund Amounts / Cancellation Requests 2026)
+// Read-only, for Admin and Director (sector_manager) ONLY -- the role is checked
+// here on the server, not just hidden in the UI. Only the fields the analytics
+// pages need are returned: no national ID, mobile number, names, attachments,
+// PDFs or signatures.
+// ---------------------------------------------------------------------
+const ANALYTICS_ROLES = ["admin", "sector_manager"];
+const ANALYTICS_FIELDS = [
+  "id", "membershipNumber", "subscriptionDate", "requestDate", "days", "type", "type2",
+  "membershipType", "club", "paymentMethod", "currency",
+  "cancellationReason", "reasons", "cancellationReasonDetail", "detailedReason",
+  "result", "status", "statusDate", "committeeNo", "committeeYear", "approvalDate", "createdAt",
+  "refundAmount", "refundToClient", "debtABKCompanies",
+  "salesPerson", "isException", "exceptions", "exceptionType",
+  "adminFees", "usageFee", "visaFees2Percent",
+  "adminFeesOverride", "usageFeeOverride", "visaFeeOverride",
+  // used only to work out the status text and the rejection reason
+  "reviewed", "receiptReceived", "receiptReceivedDate", "debtEnteredDate", "financeMemoSentDate", "checkReadyForPickup",
+  "approvalSentToFirstManager", "firstManagerApproved", "firstManagerComments",
+  "sectorManagerApproved", "sectorManagerComments", "rejectionReason", "rejectionNote", "adminNote",
+];
+
+app.get("/api/analytics/cancellations", requireAuth, (req, res) => {
+  const user = (req as any).user;
+  if (!ANALYTICS_ROLES.includes(user.role)) {
+    return res.status(403).json({ error: "غير مصرح - هذه البيانات متاحة للأدمن والـ Director فقط" });
+  }
+  const list = (Array.isArray(db?.requests) ? db.requests : []).map((r: any) => {
+    const slim: Record<string, any> = {};
+    for (const k of ANALYTICS_FIELDS) {
+      if (r[k] !== undefined) slim[k] = r[k];
+    }
+    return slim;
+  });
+  res.set("Cache-Control", "no-store");
+  res.json(list);
 });
 
 app.post("/api/requests", requireAuth, async (req, res) => {
@@ -5284,7 +5321,8 @@ function registerChecksListEndpoints(dbKey: "readyChecks" | "bankChecks", checkT
       };
     });
 
-    let visibleRows = user.role === "admin"
+    // Admin and the First Manager see the checks of ALL clubs; every other user only their own club
+    let visibleRows = user.role === "admin" || user.role === "first_manager"
       ? rows
       : rows.filter((c) => c.club && isSameClub(c.club, user.club));
 
