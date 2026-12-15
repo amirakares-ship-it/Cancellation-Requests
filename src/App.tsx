@@ -33,12 +33,13 @@ import FirstManagerPDFModal from './components/FirstManagerPDFModal';
 import FirstManagerHub from './components/FirstManagerHub';
 import SendToFirstManagerModal from './components/SendToFirstManagerModal';
 import SectorManagerDashboard, { SectorView } from './components/SectorManagerDashboard';
+import CancellationAnalytics, { canSeeAnalytics } from './analytics/CancellationAnalytics';
 import DefaultedMembers from './components/DefaultedMembers';
 
 import { CustomField } from './types';
 import { translateStatus, translateRole, calculateAllFields, formatCommitteeYear, formatCommitteeWithYear, isSameClub, parseDebtWorkbook, parseSmartNumber, isInternationalRequest, formatDateCustom, getRejectionReason, setActiveFormulasConfig, getDetailedStatus } from './utils';
 
-type TabKey = 'dashboard' | 'requests' | 'first_manager_hub' | 'first_manager_decided' | 'first_manager_pending' | 'print' | 'memo' | 'emails' | 'reconcile' | 'settings' | 'receipts' | 'cancellation_status' | 'formulas' | 'dropdowns_lists' | 'committees' | 'attachments' | 'ready_checks' | 'reports' | 'sector_years' | 'sector_committee' | 'defaults';
+type TabKey = 'dashboard' | 'requests' | 'first_manager_hub' | 'first_manager_decided' | 'first_manager_pending' | 'print' | 'memo' | 'emails' | 'reconcile' | 'settings' | 'receipts' | 'cancellation_status' | 'formulas' | 'dropdowns_lists' | 'committees' | 'attachments' | 'ready_checks' | 'reports' | 'sector_years' | 'sector_committee' | 'defaults' | 'cancellation_analytics' | 'analytics_committees' | 'analytics_refunds' | 'analytics_overview';
 
 export default function App() {
 
@@ -410,8 +411,8 @@ export default function App() {
 
   // رئيس القطاع يشوف 3 صفحات بس: الداشبورد، اللجان لكل سنة، طلبات اللجنة
   useEffect(() => {
-    if (currentUser?.role === 'sector_manager' && !['dashboard', 'sector_years', 'sector_committee'].includes(activeTab)) {
-      setActiveTab('dashboard');
+    if (currentUser?.role === 'sector_manager' && !['analytics_overview', 'analytics_refunds', 'analytics_committees', 'sector_committee', 'requests'].includes(activeTab)) {
+      setActiveTab('analytics_overview');
     }
   }, [currentUser, activeTab]);
 
@@ -1451,8 +1452,9 @@ export default function App() {
         {/* Navigation Menu */}
         <nav className="flex-1 p-3 space-y-1 text-right overflow-y-auto custom-scrollbar">
           
-          {/* 1. لوحة المراقبة والإحصائيات */}
+          {/* 1. لوحة المراقبة والإحصائيات (غير ظاهرة لـ Director) */}
           <button type="button"
+            style={currentUser.role === 'sector_manager' ? { display: 'none' } : undefined}
             onClick={() => { setRequestViewMode('list'); setActiveTab('dashboard'); }}
             title="لوحة المراقبة والإحصائيات"
             className={`w-full flex items-center ${isSidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3.5'} py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
@@ -1465,27 +1467,45 @@ export default function App() {
             {!isSidebarCollapsed && <span>لوحة المراقبة والإحصائيات</span>}
           </button>
 
-          {/* رئيس القطاع: عدد اللجان لكل سنة */}
-          {currentUser.role === 'sector_manager' && (
+          {/* Cancellation analytics -- Admin: one page with 3 tabs / Director: 3 separate pages */}
+          {currentUser.role === 'admin' && (
             <button type="button"
-              onClick={() => setActiveTab('sector_years')}
-              title="عدد اللجان لكل سنة"
+              onClick={() => setActiveTab('cancellation_analytics')}
+              title="Cancellation Analytics"
               className={`w-full flex items-center ${isSidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3.5'} py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                activeTab === 'sector_years'
+                activeTab === 'cancellation_analytics'
                   ? 'bg-amber-400 text-neutral-950 font-black shadow-md shadow-amber-400/10'
                   : 'text-neutral-300 hover:bg-neutral-900 hover:text-amber-400'
               }`}
             >
-              <BarChart3 className={`w-4 h-4 shrink-0 ${activeTab === 'sector_years' ? 'text-neutral-950' : 'text-amber-400/80'}`} />
-              {!isSidebarCollapsed && <span>عدد اللجان لكل سنة</span>}
+              <BarChart3 className={`w-4 h-4 shrink-0 ${activeTab === 'cancellation_analytics' ? 'text-neutral-950' : 'text-amber-400/80'}`} />
+              {!isSidebarCollapsed && <span>Cancellation Analytics</span>}
             </button>
           )}
+          {currentUser.role === 'sector_manager' && ([
+            { key: 'analytics_overview', label: 'Dashboard', Icon: BarChart3 },
+            { key: 'analytics_refunds', label: 'Refund Amounts', Icon: CreditCard },
+            { key: 'analytics_committees', label: 'Committees', Icon: Users },
+          ] as { key: TabKey; label: string; Icon: React.ComponentType<{ className?: string }> }[]).map(({ key, label, Icon }) => (
+            <button type="button" key={key}
+              onClick={() => setActiveTab(key)}
+              title={label}
+              className={`w-full flex items-center ${isSidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3.5'} py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                activeTab === key
+                  ? 'bg-amber-400 text-neutral-950 font-black shadow-md shadow-amber-400/10'
+                  : 'text-neutral-300 hover:bg-neutral-900 hover:text-amber-400'
+              }`}
+            >
+              <Icon className={`w-4 h-4 shrink-0 ${activeTab === key ? 'text-neutral-950' : 'text-amber-400/80'}`} />
+              {!isSidebarCollapsed && <span>{label}</span>}
+            </button>
+          ))}
 
           {/* رئيس القطاع: طلبات أي لجنة */}
           {currentUser.role === 'sector_manager' && (
             <button type="button"
               onClick={() => setActiveTab('sector_committee')}
-              title="طلبات اللجنة"
+              title="Committees Requests"
               className={`w-full flex items-center ${isSidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3.5'} py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'sector_committee'
                   ? 'bg-amber-400 text-neutral-950 font-black shadow-md shadow-amber-400/10'
@@ -1493,9 +1513,26 @@ export default function App() {
               }`}
             >
               <Layers className={`w-4 h-4 shrink-0 ${activeTab === 'sector_committee' ? 'text-neutral-950' : 'text-amber-400/80'}`} />
-              {!isSidebarCollapsed && <span>طلبات اللجنة</span>}
+              {!isSidebarCollapsed && <span>Committees Requests</span>}
             </button>
           )}
+
+          {/* رئيس القطاع: صفحة متابعة طلبات الإلغاء (نفس صفحة الأندية) */}
+          {currentUser.role === 'sector_manager' && (
+            <button type="button"
+              onClick={() => { setRequestViewMode('list'); setActiveTab('requests'); }}
+              title="Tracking cancellation requests"
+              className={`w-full flex items-center ${isSidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3.5'} py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                activeTab === 'requests'
+                  ? 'bg-amber-400 text-neutral-950 font-black shadow-md shadow-amber-400/10'
+                  : 'text-neutral-300 hover:bg-neutral-900 hover:text-amber-400'
+              }`}
+            >
+              <FileCheck2 className={`w-4 h-4 shrink-0 ${activeTab === 'requests' ? 'text-neutral-950' : 'text-amber-400/80'}`} />
+              {!isSidebarCollapsed && <span>Tracking cancellation requests</span>}
+            </button>
+          )}
+
 
           {/* 2. متابعة طلبات الإلغاء (متاح لجميع المستخدمين بما في ذلك المدير الأول للاطلاع على كافة الطلبات لجميع الأندية) */}
           <button type="button"
@@ -1910,6 +1947,21 @@ export default function App() {
             onSelectCommittee={setSectorCommittee}
             onOpenCommittee={(key) => { setSectorCommittee(key); setActiveTab('sector_committee'); }}
             onExportExcel={handleExportExcelReport}
+          />
+        )}
+
+        {/* Cancellation analytics -- Admin & Director only (the server checks the role again).
+            One mounted component for all of them, so filters and data survive switching pages. */}
+        {(activeTab === 'cancellation_analytics' || activeTab === 'analytics_committees' || activeTab === 'analytics_refunds' || activeTab === 'analytics_overview') && canSeeAnalytics(currentUser.role) && (
+          <CancellationAnalytics
+            role={currentUser.role}
+            authToken={authToken}
+            fixedTab={
+              activeTab === 'analytics_committees' ? 'committees'
+                : activeTab === 'analytics_refunds' ? 'refunds'
+                : activeTab === 'analytics_overview' ? 'overview'
+                : undefined
+            }
           />
         )}
 

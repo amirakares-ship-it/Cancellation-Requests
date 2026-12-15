@@ -261,7 +261,7 @@ export default function FirstManagerHub({
   return (
     <div className="space-y-5 text-right no-print" dir="rtl">
       {/* 1. Dedicated Header Banner */}
-      <div className="bg-slate-800 text-slate-100 p-5 rounded-2xl border border-slate-700 shadow-md relative overflow-hidden">
+      <div className="bg-amber-50 text-slate-800 p-5 rounded-2xl border border-amber-200 shadow-sm relative overflow-hidden">
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <div className="p-2.5 bg-amber-400 text-slate-950 rounded-xl shadow-sm shrink-0">
@@ -269,16 +269,16 @@ export default function FirstManagerHub({
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-400/20 text-amber-300 border border-amber-400/30">
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-200/70 text-amber-800 border border-amber-300">
                   {mode === 'decided' 
                     ? 'سجل القرارات والاعتمادات' 
                     : mode === 'pending'
                     ? (isReadOnly ? 'متابعة مهام واعتمادات المدير' : 'لوحة المراجعة واتخاذ القرار')
                     : (isReadOnly ? 'متابعة اعتمادات المدير' : 'لوحة المراجعة والاعتمادات')}
                 </span>
-                <span className="text-xs text-slate-400">حالات الاشتراك &gt; 3 شهور</span>
+                <span className="text-xs text-slate-500">حالات الاشتراك &gt; 3 شهور</span>
               </div>
-              <h1 className="text-xl sm:text-2xl font-black text-white mt-1">
+              <h1 className="text-xl sm:text-2xl font-black text-slate-900 mt-1">
                 {mode === 'decided' ? 'طلبات تم اعتمادها' : mode === 'pending' ? 'مراجعة واتخاذ قرار' : 'متابعة مهام واعتمادات'}
               </h1>
             </div>
@@ -289,7 +289,7 @@ export default function FirstManagerHub({
               <button
                 type="button"
                 onClick={() => onExportExcel(filteredRequests)}
-                className="flex items-center gap-2 px-3.5 py-2 bg-slate-700 hover:bg-slate-600 text-amber-300 font-bold text-xs rounded-xl border border-slate-600 transition-colors shadow-xs cursor-pointer"
+                className="flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-amber-100 text-amber-800 font-bold text-xs rounded-xl border border-amber-300 transition-colors shadow-xs cursor-pointer"
               >
                 <Download className="w-4 h-4" />
                 <span> Excel ({filteredRequests.length})</span>
@@ -299,10 +299,10 @@ export default function FirstManagerHub({
             <button
               type="button"
               onClick={() => onRefresh()}
-              className="flex items-center justify-center p-2 bg-slate-700/80 hover:bg-slate-600 text-slate-200 rounded-xl border border-slate-600 transition-colors cursor-pointer"
+              className="flex items-center justify-center p-2 bg-white hover:bg-amber-100 text-slate-600 rounded-xl border border-amber-300 transition-colors cursor-pointer"
               title="تحديث"
             >
-              <RotateCcw className="w-4 h-4 text-slate-400" />
+              <RotateCcw className="w-4 h-4 text-slate-500" />
             </button>
           </div>
         </div>
@@ -318,7 +318,7 @@ export default function FirstManagerHub({
             onClick={() => setActiveView('decided_all')}
             className={`p-4 rounded-xl text-right transition-all cursor-pointer border flex flex-col justify-between ${
               activeView === 'decided_all'
-                ? 'bg-slate-800 text-white border-slate-700 shadow-sm ring-1 ring-amber-400/40'
+                ? 'bg-amber-50 text-slate-900 border-amber-300 shadow-sm ring-1 ring-amber-400/60'
                 : 'bg-white hover:bg-slate-50 border-slate-200/90 shadow-2xs'
             }`}
           >
@@ -326,15 +326,15 @@ export default function FirstManagerHub({
               <div className={`p-2 rounded-lg ${activeView === 'decided_all' ? 'bg-amber-400 text-slate-950 font-bold' : 'bg-slate-100 text-slate-700'}`}>
                 <Layers className="w-4 h-4" />
               </div>
-              <span className={`text-xl font-bold font-mono ${activeView === 'decided_all' ? 'text-amber-300' : 'text-slate-800'}`}>
+              <span className={`text-xl font-bold font-mono ${activeView === 'decided_all' ? 'text-amber-700' : 'text-slate-800'}`}>
                 {counts.decided_all}
               </span>
             </div>
             <div>
-              <h3 className={`text-xs font-bold ${activeView === 'decided_all' ? 'text-white' : 'text-slate-900'}`}>كل القرارات المتخذة</h3>
+              <h3 className={`text-xs font-bold ${activeView === 'decided_all' ? 'text-slate-900' : 'text-slate-900'}`}>كل القرارات المتخذة</h3>
             </div>
             {activeView === 'decided_all' && (
-              <div className="mt-2.5 pt-2 border-t border-slate-700 flex items-center gap-1 text-[10px] font-bold text-amber-300">
+              <div className="mt-2.5 pt-2 border-t border-amber-200 flex items-center gap-1 text-[10px] font-bold text-amber-700">
                 <Check className="w-3 h-3" />
                 <span>العرض الحالي</span>
               </div>
@@ -437,7 +437,7 @@ export default function FirstManagerHub({
             onClick={() => setActiveView('sent')}
             className={`p-4 rounded-xl text-right transition-all cursor-pointer border flex flex-col justify-between ${
               activeView === 'sent'
-                ? 'bg-slate-800 text-white border-slate-700 shadow-sm ring-1 ring-amber-400/40'
+                ? 'bg-amber-50 text-slate-900 border-amber-300 shadow-sm ring-1 ring-amber-400/60'
                 : 'bg-white hover:bg-slate-50 border-slate-200/90 shadow-2xs'
             }`}
           >
@@ -445,15 +445,15 @@ export default function FirstManagerHub({
               <div className={`p-2 rounded-lg ${activeView === 'sent' ? 'bg-amber-400 text-slate-950 font-bold' : 'bg-slate-100 text-slate-700'}`}>
                 <Layers className="w-4 h-4" />
               </div>
-              <span className={`text-xl font-bold font-mono ${activeView === 'sent' ? 'text-amber-300' : 'text-slate-800'}`}>
+              <span className={`text-xl font-bold font-mono ${activeView === 'sent' ? 'text-amber-700' : 'text-slate-800'}`}>
                 {counts.sent}
               </span>
             </div>
             <div>
-              <h3 className={`text-xs font-bold ${activeView === 'sent' ? 'text-white' : 'text-slate-900'}`}>إجمالي المرسل للمدير </h3>
+              <h3 className={`text-xs font-bold ${activeView === 'sent' ? 'text-slate-900' : 'text-slate-900'}`}>إجمالي المرسل للمدير </h3>
             </div>
             {activeView === 'sent' && (
-              <div className="mt-2.5 pt-2 border-t border-slate-700 flex items-center gap-1 text-[10px] font-bold text-amber-300">
+              <div className="mt-2.5 pt-2 border-t border-amber-200 flex items-center gap-1 text-[10px] font-bold text-amber-700">
                 <Check className="w-3 h-3" />
                 <span>العرض الحالي</span>
               </div>
@@ -469,7 +469,7 @@ export default function FirstManagerHub({
             onClick={() => setActiveView('sent')}
             className={`p-4 rounded-xl text-right transition-all cursor-pointer border flex flex-col justify-between ${
               activeView === 'sent'
-                ? 'bg-slate-800 text-white border-slate-700 shadow-sm ring-1 ring-amber-400/40'
+                ? 'bg-amber-50 text-slate-900 border-amber-300 shadow-sm ring-1 ring-amber-400/60'
                 : 'bg-white hover:bg-slate-50 border-slate-200/90 shadow-2xs'
             }`}
           >
@@ -477,15 +477,15 @@ export default function FirstManagerHub({
               <div className={`p-2 rounded-lg ${activeView === 'sent' ? 'bg-amber-400 text-slate-950 font-bold' : 'bg-slate-100 text-slate-700'}`}>
                 <Layers className="w-4 h-4" />
               </div>
-              <span className={`text-xl font-bold font-mono ${activeView === 'sent' ? 'text-amber-300' : 'text-slate-800'}`}>
+              <span className={`text-xl font-bold font-mono ${activeView === 'sent' ? 'text-amber-700' : 'text-slate-800'}`}>
                 {counts.sent}
               </span>
             </div>
             <div>
-              <h3 className={`text-xs font-bold ${activeView === 'sent' ? 'text-white' : 'text-slate-900'}`}>كل المرسل للمدير </h3>
+              <h3 className={`text-xs font-bold ${activeView === 'sent' ? 'text-slate-900' : 'text-slate-900'}`}>كل المرسل للمدير </h3>
             </div>
             {activeView === 'sent' && (
-              <div className="mt-2.5 pt-2 border-t border-slate-700 flex items-center gap-1 text-[10px] font-bold text-amber-300">
+              <div className="mt-2.5 pt-2 border-t border-amber-200 flex items-center gap-1 text-[10px] font-bold text-amber-700">
                 <Check className="w-3 h-3" />
                 <span>العرض الحالي</span>
               </div>
@@ -722,10 +722,10 @@ export default function FirstManagerHub({
 
       {/* 4. Bulk Actions Bar */}
       {selectedIds.length > 0 && (
-        <div className="bg-slate-800 text-white p-3.5 sm:p-4 rounded-xl flex flex-col md:flex-row items-center justify-between gap-3 shadow-md border border-slate-700 animate-in fade-in slide-in-from-bottom-2">
+        <div className="bg-amber-50 text-slate-800 p-3.5 sm:p-4 rounded-xl flex flex-col md:flex-row items-center justify-between gap-3 shadow-sm border border-amber-200 animate-in fade-in slide-in-from-bottom-2">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-slate-300">
-              تم تحديد <span className="font-mono text-sm font-bold text-amber-300 px-1">{selectedIds.length}</span> طلب {isReadOnly && '(للعرض والتصدير فقط)'}
+            <span className="text-xs font-medium text-slate-600">
+              تم تحديد <span className="font-mono text-sm font-bold text-amber-700 px-1">{selectedIds.length}</span> طلب {isReadOnly && '(للعرض والتصدير فقط)'}
             </span>
           </div>
 
@@ -739,7 +739,7 @@ export default function FirstManagerHub({
                       const selectedReqs = requests.filter(r => selectedIds.includes(r.id));
                       onExportExcel(selectedReqs);
                     }}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-amber-300 font-bold text-xs rounded-lg transition-colors cursor-pointer border border-slate-600"
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-amber-100 text-amber-800 font-bold text-xs rounded-lg transition-colors cursor-pointer border border-amber-300"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>تصدير المحدد ({selectedIds.length})</span>
@@ -749,7 +749,7 @@ export default function FirstManagerHub({
                 <button
                   type="button"
                   onClick={() => setSelectedIds([])}
-                  className="text-xs text-slate-400 hover:text-white px-2 py-1 cursor-pointer"
+                  className="text-xs text-slate-500 hover:text-slate-900 px-2 py-1 cursor-pointer"
                 >
                   إلغاء التحديد
                 </button>
@@ -781,7 +781,7 @@ export default function FirstManagerHub({
                       const selectedReqs = requests.filter(r => selectedIds.includes(r.id));
                       onExportExcel(selectedReqs);
                     }}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-xs rounded-lg transition-colors cursor-pointer border border-slate-700"
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-amber-100 text-amber-800 font-bold text-xs rounded-lg transition-colors cursor-pointer border border-amber-300"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>تصدير المحدد ({selectedIds.length})</span>
@@ -791,7 +791,7 @@ export default function FirstManagerHub({
                 <button
                   type="button"
                   onClick={() => setSelectedIds([])}
-                  className="text-xs text-slate-400 hover:text-white px-2 py-1"
+                  className="text-xs text-slate-500 hover:text-slate-900 px-2 py-1"
                 >
                   إلغاء التحديد
                 </button>
@@ -803,17 +803,17 @@ export default function FirstManagerHub({
                   value={bulkComments}
                   onChange={(e) => setBulkComments(e.target.value)}
                   placeholder={bulkActionType === 'accept' ? 'ملاحظات الاعتماد (اختياري)...' : 'سبب الرفض (مطلوب)...'}
-                  className="text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-white w-60 focus:outline-none focus:ring-1 focus:ring-amber-400"
+                  className="text-xs bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-slate-900 w-60 focus:outline-none focus:ring-1 focus:ring-amber-400"
                 />
 
                 {bulkActionType === 'reject' && (
                   <div className="flex items-center gap-1.5">
-                    <label className="text-xxs text-slate-400 font-bold whitespace-nowrap">تاريخ الرفض:</label>
+                    <label className="text-xxs text-slate-500 font-bold whitespace-nowrap">تاريخ الرفض:</label>
                     <input
                       type="date"
                       value={bulkRejectionDate}
                       onChange={(e) => setBulkRejectionDate(e.target.value)}
-                      className="text-xs bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono focus:outline-none focus:ring-1 focus:ring-amber-400"
+                      className="text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900 font-mono focus:outline-none focus:ring-1 focus:ring-amber-400"
                     />
                   </div>
                 )}
@@ -849,7 +849,7 @@ export default function FirstManagerHub({
         <div className="overflow-x-auto">
           <table className="w-full text-right text-xs">
             <thead>
-              <tr className="bg-slate-800 text-slate-200 border-b border-slate-700 select-none">
+              <tr className="bg-slate-100 text-slate-700 border-b border-slate-200 select-none">
                 <th className="py-3 px-3 w-10 text-center">
                   <input
                     type="checkbox"
@@ -859,18 +859,18 @@ export default function FirstManagerHub({
                     title="تحديد كل الطلبات المعروضة"
                   />
                 </th>
-                <th className="py-3 px-3 font-bold text-center w-12 text-slate-300">م</th>
-                <th className="py-3 px-4 font-bold text-slate-100">{labelNames.membershipNumber || 'رقم العضوية'}</th>
-                <th className="py-3 px-4 font-bold text-slate-100">{labelNames.memberName || 'اسم العضو'}</th>
-                <th className="py-3 px-3 font-bold text-center text-slate-200">المدة</th>
-                <th className="py-3 px-4 font-bold text-slate-200">{labelNames.club || 'النادى'}</th>
-                <th className="py-3 px-4 font-bold text-slate-200">{labelNames.paymentMethod || 'طريقة الدفع'}</th>
-                <th className="py-3 px-3 font-bold text-center whitespace-nowrap text-slate-200">رقم اللجنة</th>
-                <th className="py-3 px-3 font-bold text-center text-slate-200">المستندات</th>
-                <th className="py-3 px-4 font-bold text-slate-200">سبب الإلغاء</th>
-                <th className="py-3 px-3 font-bold text-center text-slate-200">كشف الحساب</th>
-                <th className="py-3 px-3 font-bold text-center text-slate-200">المرفقات والمستندات</th>
-                <th className="py-3 px-4 font-bold text-center whitespace-nowrap text-amber-300">القرار</th>
+                <th className="py-3 px-3 font-bold text-center w-12 text-slate-600">م</th>
+                <th className="py-3 px-4 font-bold text-slate-800">{labelNames.membershipNumber || 'رقم العضوية'}</th>
+                <th className="py-3 px-4 font-bold text-slate-800">{labelNames.memberName || 'اسم العضو'}</th>
+                <th className="py-3 px-3 font-bold text-center text-slate-700">المدة</th>
+                <th className="py-3 px-4 font-bold text-slate-700">{labelNames.club || 'النادى'}</th>
+                <th className="py-3 px-4 font-bold text-slate-700">{labelNames.paymentMethod || 'طريقة الدفع'}</th>
+                <th className="py-3 px-3 font-bold text-center whitespace-nowrap text-slate-700">رقم اللجنة</th>
+                <th className="py-3 px-3 font-bold text-center text-slate-700">المستندات</th>
+                <th className="py-3 px-4 font-bold text-slate-700">سبب الإلغاء</th>
+                <th className="py-3 px-3 font-bold text-center text-slate-700">كشف الحساب</th>
+                <th className="py-3 px-3 font-bold text-center text-slate-700">المرفقات والمستندات</th>
+                <th className="py-3 px-4 font-bold text-center whitespace-nowrap text-amber-700">القرار</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -1007,7 +1007,7 @@ export default function FirstManagerHub({
                             <FileCheck className="h-3.5 w-3.5 text-neutral-950 shrink-0" />
                             <span>عرض المرفق</span>
                             {totalAttachmentsCount > 1 && (
-                              <span className="bg-neutral-900 text-amber-300 px-1 py-0.2 rounded-full text-[9px] font-mono">
+                              <span className="bg-amber-100 text-amber-800 border border-amber-300 px-1 py-0.2 rounded-full text-[9px] font-mono">
                                 {totalAttachmentsCount}
                               </span>
                             )}

@@ -72,7 +72,9 @@ export default function ChecksTypeList({ user, authToken, checkType, onDataChang
   const [receivingId, setReceivingId] = useState<string | null>(null);
 
   const isAdmin = user.role === 'admin';
-  const isSimplifiedClubView = !isAdmin && checkType === 'bank';
+  const isFirstManager = user.role === 'first_manager';
+  const canSeeAll = isAdmin || isFirstManager; // all clubs + club / committee filters
+  const isSimplifiedClubView = !canSeeAll && checkType === 'bank';
 
   const fetchRows = async () => {
     setIsLoading(true);
@@ -319,7 +321,7 @@ export default function ChecksTypeList({ user, authToken, checkType, onDataChang
             <p className="text-xs text-slate-400 mt-0.5">
               {isAdmin
                 ? 'ارفع شيت الشيكات وهيترابط تلقائيًا بالطلبات عن طريق رقم العميل.'
-                : 'الشيكات الخاصة بالنادى فقط.'}
+                : isFirstManager ? 'كل الشيكات لكل الأندية (للاطلاع فقط).' : 'الشيكات الخاصة بالنادى فقط.'}
             </p>
           </div>
 
@@ -434,7 +436,7 @@ export default function ChecksTypeList({ user, authToken, checkType, onDataChang
             />
           </div>
 
-          {isAdmin && (
+          {canSeeAll && (
             <div className="flex flex-wrap items-center gap-2">
               <select
                 value={selectedClub}
@@ -524,6 +526,8 @@ export default function ChecksTypeList({ user, authToken, checkType, onDataChang
                               <AlertCircle className="w-3 h-3" />
                               تم رفض إرسال الشيكات
                             </button>
+                          ) : isFirstManager ? (
+                            <span className="text-slate-300">—</span>
                           ) : (
                             <button
                               type="button"

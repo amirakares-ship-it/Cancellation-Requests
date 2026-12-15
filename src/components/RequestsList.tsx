@@ -275,10 +275,8 @@ export default function RequestsList({
         return false;
       }
 
-      // First Manager: In the cancellation requests list, strictly only show requests sent to him
-      if (user.role === 'first_manager' && !r.approvalSentToFirstManager) {
-        return false;
-      }
+      // First Manager: sees ALL requests here (same page as the clubs). His own pending/decided
+      // pages (First Manager hub) are the ones limited to requests sent to him.
 
       // Comprehensive Search (Membership No, Name, National ID, External ID, Mobile, SalesPerson, LoanUnderName, Committee No, etc.)
       const matchesSearch = !search || 
@@ -757,8 +755,8 @@ export default function RequestsList({
                       )}
                       <td className="py-3.5 px-4 text-center">
                         <div className="flex items-center justify-center gap-1.5">
-                          {/* Edit Details */}
-                          {user.role !== 'first_manager' && (
+                          {/* Edit Details (the Director views only; no editing) */}
+                          {user.role !== 'first_manager' && user.role !== 'sector_manager' && (
                             <button
                               onClick={() => onEditRequest(r)}
                               disabled={

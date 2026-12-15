@@ -57,6 +57,7 @@ const getResultKey = (r: any): ResultKey => {
 const normNo = (v: any): string => {
   let t = String(v ?? '').trim().replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
   t = t.replace(/^لجنة\s*(رقم)?\s*/, '').trim();
+  t = t.replace(/\s*\(\s*(19|20)\d{2}\s*\)\s*$/, '').trim(); // the year is kept separately: "9 (2026)" -> "9"
   if (/^\d+$/.test(t)) t = String(parseInt(t, 10));
   return t;
 };
@@ -1118,13 +1119,17 @@ function CommitteeView({ requests, committees, dropdowns, selectedCommittee, onS
   const [docsTarget, setDocsTarget] = useState<any | null>(null);
   const [rejectionTarget, setRejectionTarget] = useState<any | null>(null);
   const [viewerAttachment, setViewerAttachment] = useState<any | null>(null);
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
+  const [hoverId, setHoverId] = useState<any | null>(null);
 
   const allStats = useMemo(() => buildCommitteeStats(requests, committees), [requests, committees]);
   const clubOptions: string[] = dropdowns?.clubs || [];
 
+  // No committee selected = all committees (so "Download" with no filter exports everything)
   const committeeRequests = useMemo(() => {
-    if (!selectedCommittee) return [];
-    return requests.filter((r) => r.committeeNo && committeeKey(r.committeeNo, getYear(r)) === selectedCommittee);
+    const withCommittee = requests.filter((r) => r.committeeNo && r.committeeNo !== '—');
+    if (!selectedCommittee) return withCommittee;
+    return withCommittee.filter((r) => committeeKey(r.committeeNo, getYear(r)) === selectedCommittee);
   }, [requests, selectedCommittee]);
 
   const statusOptions = useMemo(() => buildStatusOptions(committeeRequests), [committeeRequests]);
@@ -1157,136 +1162,140 @@ function CommitteeView({ requests, committees, dropdowns, selectedCommittee, onS
   }, [filtered]);
 
   const reset = () => { setSearch(''); setResult(''); setDuration(''); setClubs([]); setStatuses([]); setStartDate(''); setEndDate(''); };
+  const moreFiltersCount = [result, duration, startDate, endDate].filter(Boolean).length + (clubs.length ? 1 : 0) + (statuses.length ? 1 : 0);
 
   const fmtMoney = (v: any) => (typeof v === 'number' ? v.toLocaleString('en-US') : v || '—');
 
   return (
     <>
       <div>
-        <h2 className="text-xl font-black text-slate-900 text-right">طلبات اللجنة</h2>
-        <p className="text-xs text-slate-500 mt-1 text-right">اختر أي لجنة لعرض طلباتها وتصفيتها.</p>
+        <h2 className="text-xl font-black text-slate-900 text-right">Committees Requests</h2>
+        <p className="text-xs text-slate-500 mt-1 text-right">اختر لجنة أو ابحث برقم العضوية. بدون أي فلتر يتم عرض وتنزيل كل الطلبات.</p>
       </div>
 
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="lg:col-span-2">
-            <label className={labelCls}>اختر اللجنة</label>
+        {/* Row 1: committee number + membership number (always visible) */}
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="flex-1 min-w-[220px]">
+            <label className={labelCls}>رقم اللجنة</label>
             <select className={selectCls} value={selectedCommittee} onChange={(e) => { onSelectCommittee(e.target.value); reset(); }}>
-              <option value="">— اختر لجنة —</option>
+              <option value="">كل اللجان</option>
               {allStats.map((s) => (
                 <option key={s.key} value={s.key}>{committeeLabel(s.key)} — {s.total} طلب</option>
               ))}
             </select>
           </div>
-          <div className="lg:col-span-2">
-            <label className={labelCls}>بحث (الاسم / رقم العضوية / الرقم القومي)</label>
+          <div className="flex-1 min-w-[220px]">
+            <label className={labelCls}>رقم العضوية</label>
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
-              <input className={`${inputCls} pr-9`} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="ابحث..." disabled={!selectedCommittee} />
+              <input className={`${inputCls} pr-9`} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="رقم العضوية أو الاسم..." />
             </div>
           </div>
-          <div>
-            <label className={labelCls}>النادي</label>
-            <MultiSelect options={clubOptions} selected={clubs} onChange={setClubs} placeholder="كل الأندية" />
-          </div>
-          <div>
-            <label className={labelCls}>النتيجة</label>
-            <select className={selectCls} value={result} onChange={(e) => setResult(e.target.value)}>
-              <option value="">الكل</option>
-              <option value="accepted">Accepted</option>
-              <option value="rejected">Rejected</option>
-              <option value="pending">Pending</option>
-            </select>
-          </div>
-          <div>
-            <label className={labelCls}>مدة الاشتراك</label>
-            <select className={selectCls} value={duration} onChange={(e) => setDuration(e.target.value)}>
-              <option value="">الكل</option>
-              <option value="lt1m">{DURATION_LABELS.lt1m}</option>
-              <option value="1to3m">{DURATION_LABELS['1to3m']}</option>
-              <option value="gt3m">{DURATION_LABELS.gt3m}</option>
-            </select>
-          </div>
-          <div>
-            <label className={labelCls}>الحالة</label>
-            <MultiSelect options={statusOptions} selected={statuses} onChange={setStatuses} placeholder="كل الحالات" groups={[{ label: 'كل الـ Pending', values: statusOptions.filter((o) => o.startsWith('Pending')) }]} wide />
-          </div>
-          <div>
-            <label className={labelCls}>تاريخ الطلب من</label>
-            <input type="date" className={inputCls} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-          </div>
-          <div>
-            <label className={labelCls}>تاريخ الطلب إلى</label>
-            <input type="date" className={inputCls} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
-          </div>
-        </div>
-        <div className="flex justify-between gap-2">
+          <button type="button" onClick={() => setShowMoreFilters((v) => !v)} title="باقي الفلاتر"
+            className={`relative flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer ${
+              showMoreFilters || moreFiltersCount > 0 ? 'bg-amber-400 border-amber-400 text-neutral-950' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
+            <Filter className="w-3.5 h-3.5" /> فلاتر
+            {moreFiltersCount > 0 && <span className="min-w-[16px] h-4 px-1 rounded-full bg-neutral-950 text-amber-400 text-[10px] font-black flex items-center justify-center">{moreFiltersCount}</span>}
+          </button>
           <button type="button" onClick={() => onExportExcel?.(filtered)} disabled={!filtered.length}
+            title={moreFiltersCount > 0 || selectedCommittee || search ? 'تنزيل البيانات المفلترة' : 'تنزيل كل البيانات'}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-neutral-900 text-amber-400 text-xs font-bold hover:bg-neutral-800 disabled:opacity-40 cursor-pointer">
-            <Download className="w-3.5 h-3.5" /> تصدير Excel
+            <Download className="w-3.5 h-3.5" /> Download ({filtered.length})
           </button>
-          <button type="button" onClick={reset}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer">
-            <FilterX className="w-3.5 h-3.5" /> مسح الفلاتر
-          </button>
+          {(moreFiltersCount > 0 || search || selectedCommittee) && (
+            <button type="button" onClick={() => { reset(); onSelectCommittee(''); }}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer">
+              <FilterX className="w-3.5 h-3.5" /> مسح الفلاتر
+            </button>
+          )}
         </div>
+
+        {/* The rest of the filters: hidden until the filter icon is pressed */}
+        {showMoreFilters && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-slate-100">
+            <div>
+              <label className={labelCls}>النادي</label>
+              <MultiSelect options={clubOptions} selected={clubs} onChange={setClubs} placeholder="كل الأندية" />
+            </div>
+            <div>
+              <label className={labelCls}>النتيجة</label>
+              <select className={selectCls} value={result} onChange={(e) => setResult(e.target.value)}>
+                <option value="">الكل</option>
+                <option value="accepted">Accepted</option>
+                <option value="rejected">Rejected</option>
+                <option value="pending">Pending</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>مدة الاشتراك</label>
+              <select className={selectCls} value={duration} onChange={(e) => setDuration(e.target.value)}>
+                <option value="">الكل</option>
+                <option value="lt1m">{DURATION_LABELS.lt1m}</option>
+                <option value="1to3m">{DURATION_LABELS['1to3m']}</option>
+                <option value="gt3m">{DURATION_LABELS.gt3m}</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>الحالة</label>
+              <MultiSelect options={statusOptions} selected={statuses} onChange={setStatuses} placeholder="كل الحالات" groups={[{ label: 'كل الـ Pending', values: statusOptions.filter((o) => o.startsWith('Pending')) }]} />
+            </div>
+            <div>
+              <label className={labelCls}>تاريخ الطلب من</label>
+              <input type="date" className={inputCls} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+            </div>
+            <div>
+              <label className={labelCls}>تاريخ الطلب إلى</label>
+              <input type="date" className={inputCls} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+            </div>
+          </div>
+        )}
       </div>
 
-      {!selectedCommittee ? (
-        <div className="bg-white border border-dashed border-slate-300 rounded-2xl p-10 text-center text-slate-400 font-bold text-sm">
-          اختر لجنة من القائمة لعرض طلباتها
+      <>
+        <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
+          <KpiCard icon={Users} label="الطلبات" value={filtered.length} tone="amber" hint={`من ${committeeRequests.length}`} />
+          <KpiCard icon={CheckCircle2} label="Accepted" value={counts.accepted} tone="green" />
+          <KpiCard icon={XCircle} label="Rejected" value={counts.rejected} tone="red" />
+          <KpiCard icon={Clock} label={DURATION_LABELS.lt1m} value={counts.lt1m} tone="gray" />
+          <KpiCard icon={Clock} label={DURATION_LABELS['1to3m']} value={counts.m1to3} tone="gray" />
+          <KpiCard icon={Clock} label={DURATION_LABELS.gt3m} value={counts.gt3m} tone="neutral" />
         </div>
-      ) : (
-        <>
-          <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
-            <KpiCard icon={Users} label="الطلبات" value={filtered.length} tone="amber" hint={`من ${committeeRequests.length}`} />
-            <KpiCard icon={CheckCircle2} label="Accepted" value={counts.accepted} tone="green" />
-            <KpiCard icon={XCircle} label="Rejected" value={counts.rejected} tone="red" />
-            <KpiCard icon={Clock} label={DURATION_LABELS.lt1m} value={counts.lt1m} tone="gray" />
-            <KpiCard icon={Clock} label={DURATION_LABELS['1to3m']} value={counts.m1to3} tone="gray" />
-            <KpiCard icon={Clock} label={DURATION_LABELS.gt3m} value={counts.gt3m} tone="neutral" />
-          </div>
 
-          <div className="bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
-            <div className="p-4 border-b border-slate-100 text-right">
-              <h3 className="text-sm font-black text-slate-800">{committeeLabel(selectedCommittee)}</h3>
-            </div>
-            <TableScrollWrapper>
-              <table className="w-full text-xs text-right">
-                <thead className="bg-slate-50 text-slate-500 font-black">
-                  <tr>
-                    <th className="px-3 py-2.5">#</th>
-                    <th className="px-3 py-2.5">رقم العضوية</th>
-                    <th className="px-3 py-2.5">اسم العضو</th>
-                    <th className="px-3 py-2.5">النادي</th>
-                    <th className="px-3 py-2.5">تاريخ الاشتراك</th>
-                    <th className="px-3 py-2.5">تاريخ الطلب</th>
-                    <th className="px-3 py-2.5">المدة (يوم)</th>
-                    <th className="px-3 py-2.5">التصنيف</th>
-                    <th className="px-3 py-2.5">سبب الإلغاء</th>
-                    <th className="px-3 py-2.5">مبلغ الاسترداد</th>
-                    <th className="px-3 py-2.5">النتيجة</th>
-                    <th className="px-3 py-2.5">الحالة</th>
-                    <th className="px-3 py-2.5">المستندات</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.length === 0 && (
-                    <tr><td colSpan={13} className="px-3 py-8 text-center text-slate-400 font-bold">لا توجد طلبات مطابقة</td></tr>
-                  )}
-                  {filtered.map((r, i) => (
-                    <tr key={r.id} className="border-t border-slate-100 hover:bg-amber-50/40">
-                      <td className="px-3 py-2.5 text-slate-400 font-mono">{i + 1}</td>
-                      <td className="px-3 py-2.5 font-mono">{r.membershipNumber}</td>
-                      <td className="px-3 py-2.5 font-bold text-slate-800">{r.memberName}</td>
-                      <td className="px-3 py-2.5">{r.club}</td>
-                      <td className="px-3 py-2.5 font-mono">{r.subscriptionDate ? formatDateCustom(r.subscriptionDate) : '—'}</td>
-                      <td className="px-3 py-2.5 font-mono">{r.requestDate ? formatDateCustom(r.requestDate) : '—'}</td>
-                      <td className="px-3 py-2.5 font-mono">{r.days ?? '—'}</td>
-                      <td className="px-3 py-2.5">{DURATION_LABELS[getDurationKey(r)]}</td>
-                      <td className="px-3 py-2.5">{r.cancellationReason || '—'}</td>
-                      <td className="px-3 py-2.5 font-mono">{fmtMoney(r.refundAmount)}</td>
-                      <td className="px-3 py-2.5">
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
+          <div className="p-4 border-b border-slate-100 text-right">
+            <h3 className="text-sm font-black text-slate-800">{selectedCommittee ? committeeLabel(selectedCommittee) : 'كل اللجان'}</h3>
+          </div>
+          <TableScrollWrapper>
+            <table className="w-full text-xs text-right">
+              <thead className="bg-slate-50 text-slate-600 font-black">
+                <tr>
+                  {['#', 'رقم العضوية', 'اسم العضو', 'النادي', 'تاريخ الاشتراك', 'تاريخ الطلب', 'المدة (يوم)', 'التصنيف', 'سبب الإلغاء', 'مبلغ الاسترداد', 'النتيجة', 'الحالة', 'المستند'].map((h) => (
+                    <th key={h} className="px-4 py-3 whitespace-nowrap">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.length === 0 && (
+                  <tr><td colSpan={13} className="px-3 py-8 text-center text-slate-400 font-bold">لا توجد طلبات مطابقة</td></tr>
+                )}
+                {filtered.map((r, i) => {
+                  const hot = hoverId === r.id;
+                  return (
+                    <tr key={r.id}
+                      onMouseEnter={() => setHoverId(r.id)} onMouseLeave={() => setHoverId(null)}
+                      className={`border-t border-slate-100 transition-colors ${hot ? 'bg-amber-100 shadow-[inset_-4px_0_0_#f59e0b]' : ''}`}>
+                      <td className="px-4 py-3 text-slate-400 font-mono whitespace-nowrap">{i + 1}</td>
+                      <td className={`px-4 py-3 font-mono whitespace-nowrap ${hot ? 'font-black text-neutral-950' : ''}`}>{r.membershipNumber}</td>
+                      <td className={`px-4 py-3 whitespace-nowrap ${hot ? 'font-black text-neutral-950' : 'font-bold text-slate-800'}`}>{r.memberName}</td>
+                      <td className="px-4 py-3 whitespace-nowrap">{r.club}</td>
+                      <td className="px-4 py-3 font-mono whitespace-nowrap">{r.subscriptionDate ? formatDateCustom(r.subscriptionDate) : '—'}</td>
+                      <td className="px-4 py-3 font-mono whitespace-nowrap">{r.requestDate ? formatDateCustom(r.requestDate) : '—'}</td>
+                      <td className="px-4 py-3 font-mono whitespace-nowrap">{r.days ?? '—'}</td>
+                      <td className="px-4 py-3 whitespace-nowrap">{r.type || DURATION_LABELS[getDurationKey(r)]}</td>
+                      <td className="px-4 py-3 min-w-[220px]">{r.cancellationReason || '—'}</td>
+                      <td className="px-4 py-3 font-mono whitespace-nowrap">{fmtMoney(r.refundAmount)}</td>
+                      <td className="px-4 py-3 whitespace-nowrap">
                         {getResultKey(r) === 'rejected' ? (
                           <button type="button" onClick={() => setRejectionTarget(r)} title="اضغط لعرض سبب الرفض"
                             className="px-2 py-0.5 rounded-md border bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100 text-[10px] font-black cursor-pointer underline decoration-dotted">
@@ -1294,25 +1303,24 @@ function CommitteeView({ requests, committees, dropdowns, selectedCommittee, onS
                           </button>
                         ) : <ResultBadge r={r} />}
                       </td>
-                      <td className="px-3 py-2.5 font-bold text-slate-700 whitespace-nowrap">{getDetailedStatus(r)}</td>
-                      <td className="px-3 py-2.5">
+                      <td className="px-4 py-3 font-bold text-slate-700 whitespace-nowrap">{getDetailedStatus(r)}</td>
+                      <td className="px-4 py-3 whitespace-nowrap">
                         {(r.attachments || []).length === 0 ? <span className="text-slate-300">—</span> : (
-                          <button type="button" onClick={() => setDocsTarget(r)} title="عرض كل المستندات"
-                            className="inline-flex items-center gap-1.5 max-w-[190px] px-2 py-1 rounded-lg border border-slate-200 hover:border-amber-300 hover:bg-amber-50 text-[11px] font-bold text-slate-700 cursor-pointer">
-                            <Paperclip className="w-3 h-3 text-amber-500 shrink-0" />
-                            <span className="truncate">{r.attachments[0].fileName || 'مستند 1'}</span>
-                            {r.attachments.length > 1 && <span dir="ltr" className="bg-amber-400 text-neutral-950 text-[9px] font-black rounded px-1 shrink-0">+{r.attachments.length - 1}</span>}
+                          <button type="button" onClick={() => setDocsTarget(r)} title="عرض المستندات"
+                            className="text-[11px] font-bold text-slate-800 hover:text-amber-700 hover:underline cursor-pointer text-right max-w-[220px] truncate">
+                            {r.attachments[0].fileName || 'مستند'}
+                            {r.attachments.length > 1 && <span dir="ltr" className="text-slate-400 font-black"> +{r.attachments.length - 1}</span>}
                           </button>
                         )}
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableScrollWrapper>
-          </div>
-        </>
-      )}
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableScrollWrapper>
+        </div>
+      </>
 
       {docsTarget && <DocumentsPopup request={docsTarget} onClose={() => setDocsTarget(null)} onOpen={(a) => setViewerAttachment(a)} />}
       {rejectionTarget && <RejectionPopup request={rejectionTarget} onClose={() => setRejectionTarget(null)} />}
